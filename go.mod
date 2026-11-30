@@ -1,3 +1,4 @@
+// Deprecated: use charm.land/bubbles/v2 instead.
 module github.com/charmbracelet/bubbles
 
 go 1.24.2

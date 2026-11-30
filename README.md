@@ -1,5 +1,14 @@
 # Bubbles
 
+> [!WARNING]
+>
+> This module path is deprecated and will not receive further updates. Use
+> [`charm.land/bubbles/v2`](https://pkg.go.dev/charm.land/bubbles/v2) instead:
+>
+> ```bash
+> go get charm.land/bubbles/v2@latest
+> ```
+
 <p>
   <img src="https://stuff.charm.sh/bubbles/bubbles-github.png" width="233" alt="The Bubbles Logo">
 </p>
