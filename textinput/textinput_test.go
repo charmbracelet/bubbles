@@ -381,3 +381,30 @@ func TestSetValueDoesNotCompleteUnmatchedInput(t *testing.T) {
 		t.Fatalf("unmatched value = %q, want other", got)
 	}
 }
+
+func TestResetClearsSuggestions(t *testing.T) {
+	t.Parallel()
+	m := New()
+	m.ShowSuggestions = true
+	m.SetSuggestions([]string{"hello"})
+	m.Focus()
+	m = sendString(m, "he")
+
+	m.Reset()
+	if got := m.MatchedSuggestions(); len(got) != 0 {
+		t.Fatalf("expected no matched suggestions after Reset but got %v", got)
+	}
+
+	fresh := New()
+	fresh.ShowSuggestions = true
+	fresh.SetSuggestions([]string{"hello"})
+	fresh.Focus()
+	if got, want := m.View(), fresh.View(); got != want {
+		t.Fatalf("expected Reset to hide the old suggestion\ngot:  %q\nwant: %q", got, want)
+	}
+
+	m, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyTab})
+	if got := m.Value(); got != "" {
+		t.Fatalf("expected Tab after Reset to keep the input empty but got %q", got)
+	}
+}
