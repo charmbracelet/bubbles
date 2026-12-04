@@ -24,6 +24,13 @@ jobs:
       - name: Build
         run: go build -v ./...
 
+      - name: Build for wasip1
+        if: matrix.os == 'ubuntu-latest'
+        run: go build ./...
+        env:
+          GOOS: wasip1
+          GOARCH: wasm
+
       - name: Test
         run: go test ./...
 
