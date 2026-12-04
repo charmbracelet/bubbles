@@ -13,6 +13,7 @@ import (
 	"unicode"
 
 	"charm.land/bubbles/v2/cursor"
+	"charm.land/bubbles/v2/internal/clipboard"
 	"charm.land/bubbles/v2/internal/grapheme"
 	"charm.land/bubbles/v2/internal/memoization"
 	"charm.land/bubbles/v2/internal/runeutil"
@@ -20,7 +21,6 @@ import (
 	"charm.land/bubbles/v2/viewport"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
-	"github.com/atotto/clipboard"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/rivo/uniseg"
 )

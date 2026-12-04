@@ -9,12 +9,12 @@ import (
 	"unicode"
 
 	"charm.land/bubbles/v2/cursor"
+	"charm.land/bubbles/v2/internal/clipboard"
 	"charm.land/bubbles/v2/internal/grapheme"
 	"charm.land/bubbles/v2/internal/runeutil"
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
-	"github.com/atotto/clipboard"
 	"github.com/charmbracelet/x/ansi"
 	rw "github.com/mattn/go-runewidth"
 	"github.com/rivo/uniseg"
