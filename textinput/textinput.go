@@ -285,6 +285,7 @@ func (m *Model) Blur() {
 func (m *Model) Reset() {
 	m.value = nil
 	m.SetCursor(0)
+	m.updateSuggestions()
 }
 
 // SetSuggestions sets the suggestions for the input.
