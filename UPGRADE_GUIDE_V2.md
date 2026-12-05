@@ -353,15 +353,15 @@ ta.SetCursor(col)                   // set cursor column
 // After
 ta.Cursor()                         // func() *tea.Cursor (real cursor)
 ta.SetCursorColumn(col)             // renamed for clarity
-ta.VirtualCursor                    // bool: true = virtual, false = real
-ta.Styles.Cursor                    // CursorStyle for cursor appearance
+ta.VirtualCursor()                  // bool: true = virtual, false = real
+ta.Styles().Cursor                  // CursorStyle for cursor appearance
 ```
 
 New additions:
 - `Column()` — returns current cursor column (0-indexed)
 - `ScrollYOffset()` — returns vertical scroll offset
-- `ScrollPosition()` — returns scroll position
-- `MoveToBeginning()` / `MoveToEnd()` — navigate to start/end
+- `ScrollPercent()` — returns how far the textarea is scrolled, between 0 and 1
+- `MoveToBegin()` / `MoveToEnd()` — navigate to start/end
 
 ### Textinput
 
@@ -529,7 +529,7 @@ This is required when using [Wish](https://github.com/charmbracelet/wish) to det
 ```go
 import "charm.land/lipgloss/v2/compat"
 
-var isDark = compat.HasDarkBackground()
+var isDark = compat.HasDarkBackground
 
 func main() {
     h := help.New()
