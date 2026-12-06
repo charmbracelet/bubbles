@@ -2,6 +2,7 @@ package viewport
 
 import (
 	"cmp"
+	"io"
 	"math"
 	"slices"
 	"strings"
@@ -96,6 +97,7 @@ type Model struct {
 
 	initialized      bool
 	lines            []string
+	ansiLines        []string
 	longestLineWidth int
 
 	// HighlightStyle highlights the ranges set with [SetHighligths].
@@ -250,12 +252,47 @@ func (m *Model) SetContentLines(lines []string) {
 		}
 	}
 
+	m.ansiLines = isolateLineStyles(m.lines)
 	m.longestLineWidth = maxLineWidth(m.lines)
 	m.ClearHighlights()
 
 	if m.YOffset() > m.maxYOffset() {
 		m.GotoBottom()
 	}
+}
+
+// isolateLineStyles lets each line render independently of the lines before it.
+func isolateLineStyles(lines []string) []string {
+	var isolated []string
+	var writer *lipgloss.WrapWriter
+	for i, line := range lines {
+		if writer == nil {
+			if strings.IndexByte(line, ansi.ESC) < 0 && strings.IndexByte(line, ansi.CSI) < 0 {
+				continue
+			}
+			writer = lipgloss.NewWrapWriter(io.Discard)
+			defer func() { _ = writer.Close() }()
+		}
+
+		start := writer.Style()
+		_, _ = io.WriteString(writer, line)
+		end := writer.Style()
+		_, _ = io.WriteString(writer, "\n")
+		if start.IsZero() && end.IsZero() {
+			continue
+		}
+		if isolated == nil {
+			isolated = slices.Clone(lines)
+		}
+		if !start.IsZero() {
+			line = start.String() + line
+		}
+		if !end.IsZero() {
+			line += ansi.ResetStyle
+		}
+		isolated[i] = line
+	}
+	return isolated
 }
 
 // GetContent returns the entire content as a single string.
@@ -337,7 +374,11 @@ func (m Model) visibleLines() (lines []string) {
 	total, ridx, voffset := m.calculateLine(m.YOffset())
 	if total > 0 {
 		bottom := clamp(ridx+maxHeight, ridx, len(m.lines))
-		lines = m.styleLines(slices.Clone(m.lines[ridx:bottom]), ridx)
+		contentLines := m.lines
+		if m.ansiLines != nil {
+			contentLines = m.ansiLines
+		}
+		lines = m.styleLines(slices.Clone(contentLines[ridx:bottom]), ridx)
 		lines = m.highlightLines(lines, ridx)
 	}
 
