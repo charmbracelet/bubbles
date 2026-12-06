@@ -381,10 +381,8 @@ func (m Model) View() string {
 	}
 	var s strings.Builder
 
-	for i, f := range m.files {
-		if i < m.minIdx || i > m.maxIdx {
-			continue
-		}
+	for i := max(m.minIdx, 0); i < len(m.files) && i <= m.maxIdx; i++ {
+		f := m.files[i]
 
 		var symlinkPath string
 		info, err := f.Info()
