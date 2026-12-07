@@ -708,55 +708,39 @@ func (m *Model) setCursorLineRelative(delta int) {
 	charOffset := max(m.lastCharOffset, li.CharOffset)
 	m.lastCharOffset = charOffset
 
-	// 2 columns to account for the trailing space wrapping.
-	const trailingSpace = 2
-
 	if delta > 0 { //nolint:nestif
-		// Moving down.
 		for range delta {
 			if li.RowOffset+1 >= li.Height && m.row < len(m.value)-1 {
 				m.row++
 				m.col = 0
 			} else {
-				// Include the trailing cursor-only line when the content
-				// fills the width.
-				m.col = min(li.StartColumn+li.Width+trailingSpace, len(m.value[m.row]))
+				m.col = min(li.StartColumn+li.Width, len(m.value[m.row]))
 			}
 			li = m.LineInfo()
 		}
 	} else {
-		// Moving up.
 		for range -delta {
-			if li.RowOffset <= 0 && m.row > 0 {
+			if li.RowOffset == 0 && m.row > 0 {
 				m.row--
 				m.col = len(m.value[m.row])
 			} else {
-				// Move the cursor to the end of the previous line.
-				m.col = li.StartColumn - trailingSpace
+				m.col = max(0, li.StartColumn-1)
 			}
 			li = m.LineInfo()
 		}
 	}
 
-	nli := m.LineInfo()
-	m.col = nli.StartColumn
-
-	if nli.Width <= 0 {
-		m.repositionView()
-		return
-	}
-
-	offset := 0
-	for offset < charOffset {
-		if m.row >= len(m.value) || m.col >= len(m.value[m.row]) || offset >= nli.CharWidth-1 {
+	m.col = li.StartColumn
+	line := m.value[m.row]
+	// The next wrap boundary belongs to the next visual row.
+	lastColumn := min(li.StartColumn+li.Width-1, len(line))
+	for offset := 0; offset < charOffset && m.col < lastColumn; {
+		_, end := graphemeAt(line, m.col)
+		if end > lastColumn {
 			break
 		}
-		_, end := graphemeAt(m.value[m.row], m.col)
-		offset += uniseg.StringWidth(string(m.value[m.row][m.col:end]))
+		offset += uniseg.StringWidth(string(line[m.col:end]))
 		m.col = end
-	}
-	if m.col < len(m.value[m.row]) {
-		m.col, _ = graphemeAt(m.value[m.row], m.col)
 	}
 	m.repositionView()
 }

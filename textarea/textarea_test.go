@@ -1,6 +1,7 @@
 package textarea
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"strings"
@@ -437,9 +438,22 @@ func TestVerticalNavigationThroughSoftWraps(t *testing.T) {
 	const nextLine = "\nabcdefghijklmnop"
 	tests := []struct {
 		name  string
+		width int
 		value string
 		want  []Position
 	}{
+		{
+			name:  "two-column wraps",
+			width: 2,
+			value: "abcd\nx",
+			want:  []Position{{0, 0}, {0, 2}, {0, 4}, {1, 0}},
+		},
+		{
+			name:  "wide characters in narrow wraps",
+			width: 3,
+			value: "aあいう\nx",
+			want:  []Position{{0, 1}, {0, 2}, {0, 4}, {1, 1}},
+		},
 		{
 			name:  "short line",
 			value: strings.Repeat("a", 19) + nextLine,
@@ -492,7 +506,7 @@ func TestVerticalNavigationThroughSoftWraps(t *testing.T) {
 			textarea := newTextArea()
 			textarea.Prompt = ""
 			textarea.ShowLineNumbers = false
-			textarea.SetWidth(20)
+			textarea.SetWidth(cmp.Or(tt.width, 20))
 			textarea.SetHeight(10)
 			textarea.SetVirtualCursor(false)
 			textarea.SetValue(tt.value)
