@@ -73,9 +73,7 @@ type DefaultItem interface {
 // DefaultDelegate is a standard delegate designed to work in lists. It's
 // styled by DefaultItemStyles, which can be customized as you like.
 //
-// The description line can be hidden by setting Description to false, which
-// renders the list as single-line-items. The spacing between items can be set
-// with the SetSpacing method.
+// Set ShowDescription to false to render only titles. Use SetSpacing to separate items.
 //
 // Setting UpdateFunc is optional. If it's set it will be called when the
 // ItemDelegate called, which is called when the list's Update function is
@@ -107,19 +105,40 @@ func NewDefaultDelegate() DefaultDelegate {
 	}
 }
 
-// SetHeight sets delegate's preferred height.
+// SetHeight sets the preferred number of text rows when descriptions are shown.
 func (d *DefaultDelegate) SetHeight(i int) {
 	d.height = i
 }
 
-// Height returns the delegate's preferred height.
-// This has effect only if ShowDescription is true,
-// otherwise height is always 1.
+// Height returns the preferred height including the title and description styles.
 func (d DefaultDelegate) Height() int {
-	if d.ShowDescription {
-		return d.height
+	styles := d.Styles
+	itemHeight := func(title, description lipgloss.Style) int {
+		rows := styledRows(title, 1)
+		if !d.ShowDescription {
+			return rows
+		}
+		return max(d.height, rows+styledRows(description, max(1, d.height-1)))
 	}
-	return 1
+	return max(
+		itemHeight(styles.NormalTitle, styles.NormalDesc),
+		itemHeight(styles.SelectedTitle, styles.SelectedDesc),
+		itemHeight(styles.DimmedTitle, styles.DimmedDesc),
+	)
+}
+
+func styledRows(style lipgloss.Style, rows int) int {
+	border := style.GetVerticalBorderSize()
+	minimum := style.GetHeight() - border
+	if style.GetInline() {
+		rows = max(1, minimum)
+	} else {
+		rows = max(rows+style.GetVerticalPadding(), minimum) + border + style.GetVerticalMargins()
+	}
+	if limit := style.GetMaxHeight(); limit > 0 {
+		rows = min(rows, limit)
+	}
+	return rows
 }
 
 // SetSpacing sets the delegate's spacing.

@@ -16,6 +16,12 @@ type item string
 
 func (i item) FilterValue() string { return string(i) }
 
+type describedItem string
+
+func (i describedItem) Title() string       { return string(i) }
+func (i describedItem) Description() string { return "Item description" }
+func (i describedItem) FilterValue() string { return string(i) }
+
 type itemDelegate struct{}
 
 func (d itemDelegate) Height() int                          { return 1 }
@@ -38,6 +44,23 @@ func TestDefaultKeyMapQuit(t *testing.T) {
 	}
 	if help := quit.Help(); help.Key != "q" || help.Desc != "quit" {
 		t.Fatalf("expected quit help, got %q, %q", help.Key, help.Desc)
+	}
+}
+
+func TestDefaultDelegateTitlePaddingFitsListHeight(t *testing.T) {
+	delegate := NewDefaultDelegate()
+	delegate.Styles.NormalTitle = delegate.Styles.NormalTitle.PaddingTop(1)
+	delegate.Styles.SelectedTitle = delegate.Styles.SelectedTitle.PaddingTop(1)
+	delegate.Styles.DimmedTitle = delegate.Styles.DimmedTitle.PaddingTop(1)
+	items := make([]Item, 6)
+	for i := range items {
+		items[i] = describedItem(fmt.Sprintf("Item %d", i+1))
+	}
+
+	const height = 22
+	model := New(items, delegate, 60, height)
+	if got := strings.Count(model.View(), "\n") + 1; got != height {
+		t.Fatalf("list with padded titles rendered %d rows, want %d", got, height)
 	}
 }
 
