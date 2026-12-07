@@ -148,6 +148,7 @@ type Model struct {
 	FileSelected  string
 	selected      int
 	selectedStack stack
+	selectionMade bool
 
 	minIdx   int
 	maxIdx   int
@@ -267,6 +268,7 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 		}
 		m.maxIdx = m.bottomIdx(m.minIdx)
 	case tea.KeyPressMsg:
+		m.selectionMade = false
 		switch {
 		case key.Matches(msg, m.KeyMap.GoToTop):
 			m.selected = 0
@@ -352,11 +354,10 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 				}
 			}
 
-			if (!isDir && m.FileAllowed) || (isDir && m.DirAllowed) {
-				if key.Matches(msg, m.KeyMap.Select) {
-					// Select the current path as the selection
-					m.Path = filepath.Join(m.CurrentDirectory, f.Name())
-				}
+			selectable := (!isDir && m.FileAllowed) || (isDir && m.DirAllowed)
+			if selectable && key.Matches(msg, m.KeyMap.Select) {
+				m.Path = filepath.Join(m.CurrentDirectory, f.Name())
+				m.selectionMade = true
 			}
 
 			if !isDir {
@@ -474,45 +475,8 @@ func (m Model) DidSelectDisabledFile(msg tea.Msg) (bool, string) {
 }
 
 func (m Model) didSelectFile(msg tea.Msg) (bool, string) {
-	if len(m.files) == 0 {
-		return false, ""
-	}
-	switch msg := msg.(type) {
-	case tea.KeyPressMsg:
-		// If the msg does not match the Select keymap then this could not have been a selection.
-		if !key.Matches(msg, m.KeyMap.Select) {
-			return false, ""
-		}
-
-		// The key press was a selection, let's confirm whether the current file could
-		// be selected or used for navigating deeper into the stack.
-		f := m.files[m.selected]
-		info, err := f.Info()
-		if err != nil {
-			return false, ""
-		}
-		isSymlink := info.Mode()&os.ModeSymlink != 0
-		isDir := f.IsDir()
-
-		if isSymlink {
-			symlinkPath, _ := filepath.EvalSymlinks(filepath.Join(m.CurrentDirectory, f.Name()))
-			info, err := os.Stat(symlinkPath)
-			if err != nil {
-				break
-			}
-			if info.IsDir() {
-				isDir = true
-			}
-		}
-
-		if ((!isDir && m.FileAllowed) || (isDir && m.DirAllowed)) && m.Path != "" {
-			return true, m.Path
-		}
-
-		// If the msg was not a KeyPressMsg, then the file could not have been selected this iteration.
-		// Only a KeyPressMsg can select a file.
-	default:
-		return false, ""
+	if press, ok := msg.(tea.KeyPressMsg); ok && m.selectionMade && m.Path != "" && key.Matches(press, m.KeyMap.Select) {
+		return true, m.Path
 	}
 	return false, ""
 }
