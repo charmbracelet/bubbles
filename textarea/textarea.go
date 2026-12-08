@@ -2067,52 +2067,43 @@ func Paste() tea.Msg {
 
 func wrap(runes []rune, width int) [][]rune {
 	var (
-		lines  = [][]rune{{}}
-		word   = []rune{}
-		row    int
-		spaces int
+		lines = [][]rune{{}}
+		word  = []rune{}
+		row   int
 	)
 
 	// Word wrap by grapheme so a line never breaks inside a character.
 	for g := uniseg.NewGraphemes(string(runes)); g.Next(); {
-		if r := g.Runes(); len(r) == 1 && unicode.IsSpace(r[0]) {
-			spaces++
-		} else {
-			word = append(word, r...)
+		runes := g.Runes()
+		if len(runes) == 1 && unicode.IsSpace(runes[0]) {
+			spaceWidth := g.Width()
+			if len(lines[row]) > 0 && uniseg.StringWidth(string(lines[row]))+uniseg.StringWidth(string(word))+spaceWidth > width {
+				row++
+				lines = append(lines, nil)
+			}
+			lines[row] = append(lines[row], word...)
+			word = nil
+			if len(lines[row]) > 0 && uniseg.StringWidth(string(lines[row]))+spaceWidth > width {
+				row++
+				lines = append(lines, nil)
+			}
+			lines[row] = append(lines[row], runes...)
+			continue
 		}
 
-		if spaces > 0 { //nolint:nestif
-			if uniseg.StringWidth(string(lines[row]))+uniseg.StringWidth(string(word))+spaces > width {
+		word = append(word, runes...)
+		if uniseg.StringWidth(string(word))+g.Width() > width {
+			// Flush a word that has filled a row, so it can continue on the next one.
+			if len(lines[row]) > 0 {
 				row++
-				lines = append(lines, []rune{})
-				lines[row] = append(lines[row], word...)
-				lines[row] = append(lines[row], repeatSpaces(spaces)...)
-				spaces = 0
-				word = nil
-			} else {
-				lines[row] = append(lines[row], word...)
-				lines[row] = append(lines[row], repeatSpaces(spaces)...)
-				spaces = 0
-				word = nil
+				lines = append(lines, nil)
 			}
-		} else {
-			// If the last character is a double-width rune, then we may not be able to add it to this line
-			// as it might cause us to go past the width.
-			lastCharLen := g.Width()
-			if uniseg.StringWidth(string(word))+lastCharLen > width {
-				// If the current line has any content, let's move to the next
-				// line because the current word fills up the entire line.
-				if len(lines[row]) > 0 {
-					row++
-					lines = append(lines, []rune{})
-				}
-				lines[row] = append(lines[row], word...)
-				word = nil
-			}
+			lines[row] = append(lines[row], word...)
+			word = nil
 		}
 	}
 
-	lineWidth := uniseg.StringWidth(string(lines[row])) + uniseg.StringWidth(string(word)) + spaces
+	lineWidth := uniseg.StringWidth(string(lines[row])) + uniseg.StringWidth(string(word))
 	if lineWidth > width {
 		lines = append(lines, []rune{})
 		lines[row+1] = append(lines[row+1], word...)
@@ -2120,8 +2111,7 @@ func wrap(runes []rune, width int) [][]rune {
 		// trailing space at the end of the previous soft-wrapped lines so that
 		// behaviour when navigating is consistent and so that we don't need to
 		// continually add edges to handle the last line of the wrapped input.
-		spaces++
-		lines[row+1] = append(lines[row+1], repeatSpaces(spaces)...)
+		lines[row+1] = append(lines[row+1], ' ')
 	} else {
 		lines[row] = append(lines[row], word...)
 		if lineWidth == width {
@@ -2131,15 +2121,10 @@ func wrap(runes []rune, width int) [][]rune {
 			row++
 			lines = append(lines, []rune{})
 		}
-		spaces++
-		lines[row] = append(lines[row], repeatSpaces(spaces)...)
+		lines[row] = append(lines[row], ' ')
 	}
 
 	return lines
-}
-
-func repeatSpaces(n int) []rune {
-	return []rune(strings.Repeat(string(' '), n))
 }
 
 // numDigits returns the number of digits in an integer.
