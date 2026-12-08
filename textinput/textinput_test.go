@@ -381,3 +381,43 @@ func TestSetValueDoesNotCompleteUnmatchedInput(t *testing.T) {
 		t.Fatalf("unmatched value = %q, want other", got)
 	}
 }
+
+// Pasting changes the value like typing does, but the paste message paths
+// used to skip the suggestion refresh the key-press path does after every
+// keystroke. The stale match then leaked into Tab completion: pasting "i"
+// after "h" left "hello" matched, and Tab completed "hi" to "hillo".
+func TestPasteRefreshesSuggestions(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		name string
+		msg  tea.Msg
+	}{
+		{"bracketed paste", tea.PasteMsg{Content: "i"}},
+		{"clipboard paste", pasteMsg("i")},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			m := New()
+			m.ShowSuggestions = true
+			m.SetSuggestions([]string{"hello"})
+			m.Focus()
+			m = sendString(m, "h")
+			if got := m.MatchedSuggestions(); len(got) != 1 || got[0] != "hello" {
+				t.Fatalf("before paste: matched = %v, want [hello]", got)
+			}
+
+			m, _ = m.Update(tt.msg)
+			if got := m.Value(); got != "hi" {
+				t.Fatalf("after paste: value = %q, want %q", got, "hi")
+			}
+			if got := m.MatchedSuggestions(); len(got) != 0 {
+				t.Fatalf("after paste: matched = %v, want []", got)
+			}
+
+			m, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyTab})
+			if got := m.Value(); got != "hi" {
+				t.Fatalf("after Tab: value = %q, want %q", got, "hi")
+			}
+		})
+	}
+}
