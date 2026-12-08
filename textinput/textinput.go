@@ -352,6 +352,11 @@ func (m *Model) insertRunesFromUserInput(v []rune) {
 	value := append(head, tail...)
 	inputErr := m.validate(value)
 	m.setValueInternal(value, inputErr)
+
+	// Insertions also arrive via paste messages, which skip the suggestion
+	// refresh the key-press path does after every keystroke. Refresh here so
+	// pasted text cannot leave stale matches behind.
+	m.updateSuggestions()
 }
 
 // If a max width is defined, perform some logic to treat the visible area
