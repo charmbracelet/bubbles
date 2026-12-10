@@ -54,6 +54,7 @@ type errorMsg struct {
 
 type readDirMsg struct {
 	id      int
+	path    string
 	entries []os.DirEntry
 }
 
@@ -209,7 +210,7 @@ func (m Model) readDir(path string, showHidden bool) tea.Cmd {
 		})
 
 		if showHidden {
-			return readDirMsg{id: m.id, entries: dirEntries}
+			return readDirMsg{id: m.id, path: path, entries: dirEntries}
 		}
 
 		var sanitizedDirEntries []os.DirEntry
@@ -257,6 +258,9 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case readDirMsg:
 		if msg.id != m.id {
+			break
+		}
+		if msg.path != "" && msg.path != m.CurrentDirectory {
 			break
 		}
 		m.files = msg.entries

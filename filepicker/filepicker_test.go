@@ -161,7 +161,7 @@ func TestStaleSelectionAfterEntriesShrink(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m = update(t, m, readDirMsg{id: m.id, entries: entries[:1]})
+	m = update(t, m, readDirMsg{id: m.id, path: m.CurrentDirectory, entries: entries[:1]})
 	if m.selected != 0 || m.minIdx != 0 || m.maxIdx != 0 {
 		t.Fatalf("expected selection to be clamped, got selected=%d min=%d max=%d", m.selected, m.minIdx, m.maxIdx)
 	}
@@ -192,8 +192,26 @@ func TestStaleSelectionPreservesViewportHeight(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m = update(t, m, readDirMsg{id: m.id, entries: entries})
+	m = update(t, m, readDirMsg{id: m.id, path: m.CurrentDirectory, entries: entries})
 	if m.selected != 9 || m.minIdx != 5 || m.maxIdx != 9 {
 		t.Fatalf("expected viewport 5..9 with selected 9, got selected=%d min=%d max=%d", m.selected, m.minIdx, m.maxIdx)
+	}
+}
+
+func TestObsoleteReadDirResultIsIgnored(t *testing.T) {
+	m := New()
+	m.CurrentDirectory = filepath.Join(newTestDir(t), "subdir")
+	m = update(t, m, m.Init()())
+	m.selected = 1
+	m.minIdx = 0
+	m.maxIdx = 1
+
+	entries, err := os.ReadDir(m.CurrentDirectory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m = update(t, m, readDirMsg{id: m.id, path: "some/other/path", entries: entries})
+	if m.selected != 1 || m.minIdx != 0 || m.maxIdx != 1 {
+		t.Fatalf("obsolete result changed indices: selected=%d min=%d max=%d", m.selected, m.minIdx, m.maxIdx)
 	}
 }
