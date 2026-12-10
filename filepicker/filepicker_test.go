@@ -3,6 +3,7 @@ package filepicker
 import (
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -168,4 +169,31 @@ func TestStaleSelectionAfterEntriesShrink(t *testing.T) {
 	enter := tea.KeyPressMsg{Code: tea.KeyEnter}
 	m = update(t, m, enter)
 	m.DidSelectFile(enter) // must not panic with a stale selection index
+}
+
+func TestStaleSelectionPreservesViewportHeight(t *testing.T) {
+	dir := t.TempDir()
+	for i := 0; i < 10; i++ {
+		name := filepath.Join(dir, "file"+strconv.Itoa(i)+".txt")
+		if err := os.WriteFile(name, nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	m := New()
+	m.CurrentDirectory = dir
+	m.SetHeight(5)
+	m = update(t, m, m.Init()())
+	m.selected = 99
+	m.minIdx = 95
+	m.maxIdx = 99
+
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m = update(t, m, readDirMsg{id: m.id, entries: entries})
+	if m.selected != 9 || m.minIdx != 5 || m.maxIdx != 9 {
+		t.Fatalf("expected viewport 5..9 with selected 9, got selected=%d min=%d max=%d", m.selected, m.minIdx, m.maxIdx)
+	}
 }

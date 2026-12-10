@@ -266,7 +266,8 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 			m.maxIdx = 0
 		} else {
 			m.selected = min(m.selected, len(m.files)-1)
-			m.minIdx = min(m.minIdx, m.selected)
+			maxStart := len(m.files) - max(m.Height(), 1)
+			m.minIdx = min(m.minIdx, max(maxStart, 0))
 			m.maxIdx = min(max(m.maxIdx, m.bottomIdx(m.minIdx)), len(m.files)-1)
 		}
 	case tea.WindowSizeMsg:
