@@ -144,3 +144,28 @@ func TestLoadedPickerDoesNotNavigatePastLastEntry(t *testing.T) {
 		}
 	}
 }
+
+// TestStaleSelectionAfterEntriesShrink asserts that a selection index left
+// beyond the end of a shorter directory listing is clamped instead of causing
+// an index-out-of-range panic.
+func TestStaleSelectionAfterEntriesShrink(t *testing.T) {
+	m := New()
+	m.CurrentDirectory = filepath.Join(newTestDir(t), "subdir")
+	m = update(t, m, m.Init()())
+	m.selected = 99
+	m.minIdx = 99
+	m.maxIdx = 99
+
+	entries, err := os.ReadDir(m.CurrentDirectory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m = update(t, m, readDirMsg{id: m.id, entries: entries[:1]})
+	if m.selected != 0 || m.minIdx != 0 || m.maxIdx != 0 {
+		t.Fatalf("expected selection to be clamped, got selected=%d min=%d max=%d", m.selected, m.minIdx, m.maxIdx)
+	}
+
+	enter := tea.KeyPressMsg{Code: tea.KeyEnter}
+	m = update(t, m, enter)
+	m.DidSelectFile(enter) // must not panic with a stale selection index
+}
