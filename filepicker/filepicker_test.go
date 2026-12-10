@@ -3,6 +3,7 @@ package filepicker
 import (
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -142,5 +143,75 @@ func TestLoadedPickerDoesNotNavigatePastLastEntry(t *testing.T) {
 		if m.selected != 0 {
 			t.Fatalf("selection = %d, want 0", m.selected)
 		}
+	}
+}
+
+// TestStaleSelectionAfterEntriesShrink asserts that a selection index left
+// beyond the end of a shorter directory listing is clamped instead of causing
+// an index-out-of-range panic.
+func TestStaleSelectionAfterEntriesShrink(t *testing.T) {
+	m := New()
+	m.CurrentDirectory = filepath.Join(newTestDir(t), "subdir")
+	m = update(t, m, m.Init()())
+	m.selected = 99
+	m.minIdx = 99
+	m.maxIdx = 99
+
+	entries, err := os.ReadDir(m.CurrentDirectory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m = update(t, m, readDirMsg{id: m.id, path: m.CurrentDirectory, entries: entries[:1]})
+	if m.selected != 0 || m.minIdx != 0 || m.maxIdx != 0 {
+		t.Fatalf("expected selection to be clamped, got selected=%d min=%d max=%d", m.selected, m.minIdx, m.maxIdx)
+	}
+
+	enter := tea.KeyPressMsg{Code: tea.KeyEnter}
+	m = update(t, m, enter)
+	m.DidSelectFile(enter) // must not panic with a stale selection index
+}
+
+func TestStaleSelectionPreservesViewportHeight(t *testing.T) {
+	dir := t.TempDir()
+	for i := 0; i < 10; i++ {
+		name := filepath.Join(dir, "file"+strconv.Itoa(i)+".txt")
+		if err := os.WriteFile(name, nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	m := New()
+	m.CurrentDirectory = dir
+	m.SetHeight(5)
+	m = update(t, m, m.Init()())
+	m.selected = 99
+	m.minIdx = 95
+	m.maxIdx = 99
+
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m = update(t, m, readDirMsg{id: m.id, path: m.CurrentDirectory, entries: entries})
+	if m.selected != 9 || m.minIdx != 5 || m.maxIdx != 9 {
+		t.Fatalf("expected viewport 5..9 with selected 9, got selected=%d min=%d max=%d", m.selected, m.minIdx, m.maxIdx)
+	}
+}
+
+func TestObsoleteReadDirResultIsIgnored(t *testing.T) {
+	m := New()
+	m.CurrentDirectory = filepath.Join(newTestDir(t), "subdir")
+	m = update(t, m, m.Init()())
+	m.selected = 1
+	m.minIdx = 0
+	m.maxIdx = 1
+
+	entries, err := os.ReadDir(m.CurrentDirectory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m = update(t, m, readDirMsg{id: m.id, path: "some/other/path", entries: entries})
+	if m.selected != 1 || m.minIdx != 0 || m.maxIdx != 1 {
+		t.Fatalf("obsolete result changed indices: selected=%d min=%d max=%d", m.selected, m.minIdx, m.maxIdx)
 	}
 }

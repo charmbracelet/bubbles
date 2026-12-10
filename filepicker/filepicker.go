@@ -54,6 +54,7 @@ type errorMsg struct {
 
 type readDirMsg struct {
 	id      int
+	path    string
 	entries []os.DirEntry
 }
 
@@ -209,7 +210,7 @@ func (m Model) readDir(path string, showHidden bool) tea.Cmd {
 		})
 
 		if showHidden {
-			return readDirMsg{id: m.id, entries: dirEntries}
+			return readDirMsg{id: m.id, path: path, entries: dirEntries}
 		}
 
 		var sanitizedDirEntries []os.DirEntry
@@ -259,8 +260,20 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 		if msg.id != m.id {
 			break
 		}
+		if msg.path != "" && msg.path != m.CurrentDirectory {
+			break
+		}
 		m.files = msg.entries
-		m.maxIdx = max(m.maxIdx, m.bottomIdx(m.minIdx))
+		if len(m.files) == 0 {
+			m.selected = 0
+			m.minIdx = 0
+			m.maxIdx = 0
+		} else {
+			m.selected = min(m.selected, len(m.files)-1)
+			maxStart := len(m.files) - max(m.Height(), 1)
+			m.minIdx = min(m.minIdx, max(maxStart, 0))
+			m.maxIdx = min(max(m.maxIdx, m.bottomIdx(m.minIdx)), len(m.files)-1)
+		}
 	case tea.WindowSizeMsg:
 		if m.AutoHeight {
 			m.SetHeight(msg.Height - marginBottom)
@@ -329,7 +342,7 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 			}
 			return m, m.readDir(m.CurrentDirectory, m.ShowHidden)
 		case key.Matches(msg, m.KeyMap.Open):
-			if len(m.files) == 0 {
+			if m.selected < 0 || m.selected >= len(m.files) {
 				break
 			}
 
@@ -481,6 +494,10 @@ func (m Model) didSelectFile(msg tea.Msg) (bool, string) {
 	case tea.KeyPressMsg:
 		// If the msg does not match the Select keymap then this could not have been a selection.
 		if !key.Matches(msg, m.KeyMap.Select) {
+			return false, ""
+		}
+
+		if m.selected < 0 || m.selected >= len(m.files) {
 			return false, ""
 		}
 
