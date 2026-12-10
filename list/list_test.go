@@ -216,3 +216,27 @@ func TestTitleViewWithoutStatusMessageDoesNotTruncate(t *testing.T) {
 		t.Fatalf("expected title %q, got %q", list.Title, got)
 	}
 }
+
+func TestFilterMatchesUpdatesPagination(t *testing.T) {
+	// While a filter is active, SetItems clears the visible set and starts
+	// an asynchronous filter command. Pagination must be recomputed when
+	// that command's FilterMatchesMsg arrives; otherwise it keeps the
+	// one-page total set while the visible set was empty.
+	l := New([]Item{item("keep")}, itemDelegate{}, 20, 10)
+	l.SetFilterText("keep")
+
+	items := make([]Item, 30)
+	for i := range items {
+		items[i] = item(fmt.Sprintf("keep-%02d", i))
+	}
+	cmd := l.SetItems(items)
+	if cmd == nil {
+		t.Fatal("SetItems returned no filter command")
+	}
+	l, _ = l.Update(cmd())
+
+	want := (len(l.VisibleItems()) + l.Paginator.PerPage - 1) / l.Paginator.PerPage
+	if l.Paginator.TotalPages != want {
+		t.Fatalf("after FilterMatchesMsg: TotalPages = %d, want %d (PerPage = %d, items = %d)", l.Paginator.TotalPages, want, l.Paginator.PerPage, len(l.VisibleItems()))
+	}
+}

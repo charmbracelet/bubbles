@@ -866,6 +866,7 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 
 	case FilterMatchesMsg:
 		m.filteredItems = filteredItems(msg)
+		m.updatePagination()
 		return m, nil
 
 	case spinner.TickMsg:
