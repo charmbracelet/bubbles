@@ -99,6 +99,48 @@ func TestWordWrapOverflowing(t *testing.T) {
 	}
 }
 
+func TestWrapPreservesCursorSpaceAndLineBoundaries(t *testing.T) {
+	tests := []struct {
+		name  string
+		text  string
+		width int
+		want  []string
+	}{
+		{"empty", "", 1, []string{" "}},
+		{"only spaces", "  ", 8, []string{"   "}},
+		{"leading and trailing spaces", " ab  cd ", 12, []string{" ab  cd  "}},
+		{"just fits with cursor", "abcd", 5, []string{"abcd "}},
+		{"exact width", "abcd", 4, []string{"abcd", " "}},
+		{"split at word boundary", "hello world", 7, []string{"hello ", "world "}},
+		{"tab is normalized", "a\tb", 10, []string{"a b "}},
+		{"wide Unicode", "猫猫", 10, []string{"猫猫 "}},
+		{"combining mark", "e\u0301", 10, []string{"e\u0301 "}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := wrap([]rune(tt.text), tt.width)
+			if len(got) != len(tt.want) {
+				t.Fatalf("got %d rows, want %d", len(got), len(tt.want))
+			}
+			for i, row := range got {
+				if string(row) != tt.want[i] {
+					t.Errorf("row %d: got %q, want %q", i, string(row), tt.want[i])
+				}
+			}
+		})
+	}
+}
+
+func TestWrapDoesNotAliasInput(t *testing.T) {
+	input := make([]rune, 3, 4)
+	copy(input, []rune("abc"))
+	got := wrap(input, 10)
+	input[0] = 'x'
+	if string(got[0]) != "abc " {
+		t.Fatalf("input mutation changed wrapped output to %q", string(got[0]))
+	}
+}
+
 func TestWrapLastWordFillsWidth(t *testing.T) {
 	// A final word that exactly fills the remaining width should stay on its
 	// line; only the cursor's trailing cell moves to the next row, as it does
