@@ -2066,6 +2066,13 @@ func Paste() tea.Msg {
 }
 
 func wrap(runes []rune, width int) [][]rune {
+	if len(runes) < width && isPrintableASCII(runes) {
+		line := make([]rune, len(runes)+1) // Leave one cell for the cursor.
+		copy(line, runes)
+		line[len(runes)] = ' '
+		return [][]rune{line}
+	}
+
 	var (
 		lines  = [][]rune{{}}
 		word   = []rune{}
@@ -2136,6 +2143,15 @@ func wrap(runes []rune, width int) [][]rune {
 	}
 
 	return lines
+}
+
+func isPrintableASCII(runes []rune) bool {
+	for _, r := range runes {
+		if r < ' ' || r > '~' {
+			return false
+		}
+	}
+	return true
 }
 
 func repeatSpaces(n int) []rune {
