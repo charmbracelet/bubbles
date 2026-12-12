@@ -144,3 +144,26 @@ func TestLoadedPickerDoesNotNavigatePastLastEntry(t *testing.T) {
 		}
 	}
 }
+
+// Paging past either end should keep the viewport at its configured height.
+func TestPagingAtDirectoryBounds(t *testing.T) {
+	m := New()
+	m.CurrentDirectory = t.TempDir()
+	for _, name := range []string{"a", "b", "c"} {
+		if err := os.WriteFile(filepath.Join(m.CurrentDirectory, name), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m.SetHeight(2)
+	m = update(t, m, m.Init()())
+
+	m = update(t, m, tea.KeyPressMsg{Code: tea.KeyPgDown})
+	if m.minIdx != 1 || m.maxIdx != 2 {
+		t.Errorf("page down: visible range [%d, %d], want [1, 2]", m.minIdx, m.maxIdx)
+	}
+
+	m = update(t, m, tea.KeyPressMsg{Code: tea.KeyPgUp})
+	if m.minIdx != 0 || m.maxIdx != 1 {
+		t.Errorf("page up: visible range [%d, %d], want [0, 1]", m.minIdx, m.maxIdx)
+	}
+}
