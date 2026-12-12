@@ -248,6 +248,63 @@ func TestSetValueViewportReposition(t *testing.T) {
 	}
 }
 
+func TestCursorMovementSkipsOffscreenLines(t *testing.T) {
+	m := New()
+	m.SetHeight(2)
+	m.SetValue("first\nsecond\nthird\nlast")
+	m.SetWidth(80) // The new width has no cached wraps yet.
+	m.MoveToBegin()
+	m.CursorDown()
+
+	if m.Line() != 1 || m.ScrollYOffset() != 0 {
+		t.Fatalf("expected cursor on the second visible line, got line %d, offset %d", m.Line(), m.ScrollYOffset())
+	}
+	last := line{runes: m.value[len(m.value)-1], width: m.width}
+	if _, ok := m.cache.Get(last); ok {
+		t.Fatal("moving within the first two rows wrapped the last line")
+	}
+}
+
+func TestRepositionViewCountsSoftWrapsAtHeightBoundary(t *testing.T) {
+	m := newTextArea()
+	m.Prompt = ""
+	m.ShowLineNumbers = false
+	m.SetWidth(6)
+	m.SetHeight(2)
+	m.SetValue("abcdefgh\nlast")
+	m, _ = m.Update(nil)
+
+	if got := m.ScrollYOffset(); got != 1 {
+		t.Fatalf("expected one extra row from wrapping, got offset %d", got)
+	}
+	m.SetHeight(3)
+	if got := m.ScrollYOffset(); got != 0 {
+		t.Fatalf("expected the whole buffer to fit, got offset %d", got)
+	}
+}
+
+func BenchmarkCursorMovementAtTop(b *testing.B) {
+	for _, n := range []int{100, 5000} {
+		b.Run(fmt.Sprintf("lines=%d", n), func(b *testing.B) {
+			var content strings.Builder
+			for i := range n {
+				fmt.Fprintf(&content, "line %05d: the quick brown fox jumps over the lazy dog\n", i)
+			}
+			m := New()
+			m.MaxHeight = 0
+			m.CharLimit = 0
+			m.SetWidth(100)
+			m.SetHeight(30)
+			m.SetValue(content.String())
+			m.MoveToBegin()
+			for b.Loop() {
+				m.CursorDown()
+				m.CursorUp()
+			}
+		})
+	}
+}
+
 func TestInsertString(t *testing.T) {
 	textarea := newTextArea()
 

@@ -1132,15 +1132,17 @@ func (m Model) LineInfo() LineInfo {
 // repositionView repositions the view of the viewport based on the defined
 // scrolling behavior.
 func (m *Model) repositionView() {
+	height := m.viewport.Height()
 	// Hosts sometimes auto-resize the textarea to exactly fit the current
 	// number of soft-wrapped rows. When that happens, an old viewport offset can
 	// hide the first wrapped row even though the entire buffer now fits.
-	if m.totalLineCount() <= m.viewport.Height() {
+	// Skip counting wraps if the logical lines alone already overflow.
+	if m.LineCount() <= height && m.totalLineCount() <= height {
 		m.viewport.GotoTop()
 		return
 	}
 	minimum := m.viewport.YOffset()
-	maximum := minimum + m.viewport.Height() - 1
+	maximum := minimum + height - 1
 	if row := m.cursorLineNumber(); row < minimum {
 		m.viewport.ScrollUp(minimum - row)
 	} else if row > maximum {
