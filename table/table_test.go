@@ -227,6 +227,16 @@ func TestModel_FromValues(t *testing.T) {
 	}
 }
 
+func TestModel_FromValues_CRLF(t *testing.T) {
+	m := New(WithColumns([]Column{{Title: "Foo"}, {Title: "Bar"}}))
+	m.FromValues("a,one\r\nb,two\nc,three\r", ",")
+
+	want := []Row{{"a", "one"}, {"b", "two"}, {"c", "three\r"}}
+	if !reflect.DeepEqual(m.Rows(), want) {
+		t.Fatalf("want %q, got %q", want, m.Rows())
+	}
+}
+
 func TestModel_FromValues_WithTabSeparator(t *testing.T) {
 	input := "foo1.\tbar1\nfoo,bar,baz\tbar,2"
 	table := New(WithColumns([]Column{{Title: "Foo"}, {Title: "Bar"}}))
