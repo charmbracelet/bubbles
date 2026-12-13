@@ -422,10 +422,10 @@ func (m *Model) GotoBottom() {
 	m.MoveDown(len(m.rows))
 }
 
-// FromValues create the table rows from a simple string. It uses `\n` by
-// default for getting all the rows and the given separator for the fields on
-// each row.
+// FromValues creates rows from LF- or CRLF-separated lines, splitting each
+// line into fields using the given separator.
 func (m *Model) FromValues(value, separator string) {
+	value = strings.ReplaceAll(value, "\r\n", "\n")
 	rows := []Row{} //nolint:prealloc
 	for _, line := range strings.Split(value, "\n") {
 		r := Row{}
