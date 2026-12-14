@@ -2,7 +2,6 @@ package viewport
 
 import (
 	"cmp"
-	"math"
 	"slices"
 	"strings"
 
@@ -264,6 +263,14 @@ func (m Model) GetContent() string {
 	return strings.Join(m.lines, "\n")
 }
 
+// wrappedHeight counts display rows, including one row for an empty line.
+func wrappedHeight(line string, width int) int {
+	if width <= 0 {
+		return 1
+	}
+	return max(0, ansi.StringWidth(line)-1)/width + 1
+}
+
 // calculateLine taking soft wrapping into account, returns the total viewable
 // lines and the real-line index for the given yoffset, as well as the virtual
 // line offset.
@@ -274,11 +281,10 @@ func (m Model) calculateLine(yoffset int) (total, ridx, voffset int) {
 		return total, ridx, 0
 	}
 
-	maxWidth := float64(m.maxWidth())
-	var lineHeight int
+	maxWidth := m.maxWidth()
 
 	for i, line := range m.lines {
-		lineHeight = max(1, int(math.Ceil(float64(ansi.StringWidth(line))/maxWidth)))
+		lineHeight := wrappedHeight(line, maxWidth)
 
 		if yoffset >= total && yoffset < total+lineHeight {
 			ridx = i
@@ -468,6 +474,20 @@ func (m *Model) YOffset() int { return m.yOffset }
 // EnsureVisible ensures that the given line and column are in the viewport.
 func (m *Model) EnsureVisible(line, colstart, colend int) {
 	maxWidth := m.maxWidth()
+	if m.SoftWrap && maxWidth > 0 && line >= 0 && line < len(m.lines) {
+		// The match is in content coordinates. YOffset counts wrapped rows.
+		row := 0
+		for _, text := range m.lines[:line] {
+			row += wrappedHeight(text, maxWidth)
+		}
+		last := wrappedHeight(m.lines[line], maxWidth) - 1
+		start := row + clamp(colstart/maxWidth, 0, last)
+		end := row + clamp((colend-1)/maxWidth, 0, last)
+		if start < m.YOffset() || max(start, end) >= m.YOffset()+m.maxHeight() {
+			m.SetYOffset(start)
+		}
+		return
+	}
 	if colend <= maxWidth {
 		m.SetXOffset(0)
 	} else {
@@ -636,13 +656,25 @@ func (m *Model) HighlightPrevious() {
 	if m.highlights == nil {
 		return
 	}
-	m.hiIdx = (m.hiIdx - 1 + len(m.highlights)) % len(m.highlights)
+	// Scrolling past the last match clears the selection (hiIdx == -1).
+	if m.hiIdx <= 0 {
+		m.hiIdx = len(m.highlights)
+	}
+	m.hiIdx--
 	m.showHighlight()
 }
 
 func (m Model) findNearestMatch() int {
+	if len(m.highlights) == 0 {
+		return -1
+	}
+	line, column := m.YOffset(), 0
+	if m.SoftWrap && line > 0 {
+		_, first, offset := m.calculateLine(m.YOffset())
+		line, column = first, offset*m.maxWidth()
+	}
 	for i, match := range m.highlights {
-		if match.lineStart >= m.YOffset() {
+		if match.lineStart > line || (match.lineStart == line && match.lines[line][0] >= column) {
 			return i
 		}
 	}
