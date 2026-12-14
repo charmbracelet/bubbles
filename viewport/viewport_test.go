@@ -924,3 +924,55 @@ func TestScrollPercentWithFrame(t *testing.T) {
 		t.Errorf("9 lines at the top: expected ScrollPercent 0, got %v", got)
 	}
 }
+
+func TestSoftWrapHighlightNavigation(t *testing.T) {
+	vp := New(WithWidth(4), WithHeight(2))
+	vp.SoftWrap = true
+	content := "one.abcdefghTWO!\n........\nend"
+	vp.SetContent(content)
+	vp.SetHighlights(regexp.MustCompile("one|TWO|end").FindAllStringIndex(content, -1))
+
+	check := func(want string) {
+		t.Helper()
+		if got := ansi.Strip(vp.View()); !strings.Contains(got, want) {
+			t.Fatalf("expected %q in %q at offset %d", want, got, vp.YOffset())
+		}
+	}
+	check("one")
+	vp.HighlightNext()
+	check("TWO")
+	vp.HighlightNext()
+	check("end")
+	vp.HighlightPrevious()
+	check("TWO")
+	vp.HighlightNext()
+	vp.HighlightNext()
+	check("one")
+}
+
+func TestSoftWrapNearestHighlight(t *testing.T) {
+	vp := New(WithWidth(6), WithHeight(2))
+	vp.SoftWrap = true
+	vp.LeftGutterFunc = func(GutterContext) string { return "> " }
+	content := "abcd\x1b[31m界界\x1b[0mefgh\nijkl\nmnop"
+	vp.SetContent(content)
+	vp.SetYOffset(2)
+	vp.SetHighlights(regexp.MustCompile("abcd|efgh|ijkl|mnop").FindAllStringIndex(content, -1))
+	if vp.hiIdx != 1 || vp.YOffset() != 2 {
+		t.Fatalf("expected second match at offset 2, got match index %d at offset %d", vp.hiIdx, vp.YOffset())
+	}
+	vp.ScrollDown(1)
+	if vp.hiIdx != 2 {
+		t.Fatalf("expected third match, got index %d", vp.hiIdx)
+	}
+}
+
+func TestSoftWrapEnsureVisibleAcrossBoundary(t *testing.T) {
+	vp := New(WithWidth(4), WithHeight(2))
+	vp.SoftWrap = true
+	vp.SetContent("\nabcdefgh\nmore")
+	vp.EnsureVisible(1, 3, 5)
+	if got := vp.YOffset(); got != 1 {
+		t.Fatalf("expected both parts of the match on screen at offset 1, got %d", got)
+	}
+}
