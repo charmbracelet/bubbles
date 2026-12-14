@@ -976,3 +976,16 @@ func TestSoftWrapEnsureVisibleAcrossBoundary(t *testing.T) {
 		t.Fatalf("expected both parts of the match on screen at offset 1, got %d", got)
 	}
 }
+
+func TestHighlightPreviousBelowLastMatch(t *testing.T) {
+	vp := New(WithWidth(4), WithHeight(1))
+	vp.SoftWrap = true
+	content := "ONE!TWO!...."
+	vp.SetContent(content)
+	vp.GotoBottom()
+	vp.SetHighlights(regexp.MustCompile("ONE|TWO").FindAllStringIndex(content, -1))
+	vp.HighlightPrevious()
+	if got := ansi.Strip(vp.View()); got != "TWO!" {
+		t.Fatalf("expected last match, got %q", got)
+	}
+}

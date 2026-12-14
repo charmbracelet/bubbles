@@ -656,7 +656,11 @@ func (m *Model) HighlightPrevious() {
 	if m.highlights == nil {
 		return
 	}
-	m.hiIdx = (m.hiIdx - 1 + len(m.highlights)) % len(m.highlights)
+	// Scrolling past the last match clears the selection (hiIdx == -1).
+	if m.hiIdx <= 0 {
+		m.hiIdx = len(m.highlights)
+	}
+	m.hiIdx--
 	m.showHighlight()
 }
 
