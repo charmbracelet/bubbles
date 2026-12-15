@@ -227,9 +227,7 @@ func (m Model) readDir(path string, showHidden bool) tea.Cmd {
 // SetHeight sets the height of the file picker.
 func (m *Model) SetHeight(h int) {
 	m.height = h
-	if m.maxIdx > m.height-1 {
-		m.maxIdx = m.bottomIdx(m.minIdx)
-	}
+	m.maxIdx = m.bottomIdx(m.minIdx)
 }
 
 // bottomIdx returns the index of the last visible entry for a viewport whose

@@ -57,6 +57,26 @@ func TestNavigateWithoutWindowSize(t *testing.T) {
 	}
 }
 
+func TestSetHeightAfterDirectoryLoad(t *testing.T) {
+	t.Parallel()
+	m := New()
+	m.AutoHeight = false
+	m.CurrentDirectory = t.TempDir()
+	for _, name := range []string{"a.txt", "b.txt", "c.txt"} {
+		if err := os.WriteFile(filepath.Join(m.CurrentDirectory, name), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m = update(t, m, m.Init()())
+
+	for _, height := range []int{2, 1, 3} {
+		m.SetHeight(height)
+		if got := strings.Count(m.View(), ".txt"); got != height {
+			t.Errorf("SetHeight(%d): visible files = %d, want %d", height, got, height)
+		}
+	}
+}
+
 // TestDidSelectFileRequiresPath asserts that a selection is only reported once
 // a path has actually been selected.
 func TestDidSelectFileRequiresPath(t *testing.T) {
