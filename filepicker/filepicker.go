@@ -446,11 +446,12 @@ func (m Model) View() string {
 		s.WriteRune('\n')
 	}
 
-	for i := lipgloss.Height(s.String()); i < m.Height(); i++ {
-		s.WriteRune('\n')
+	// Each row has a newline, but the last one is not an extra row to render.
+	view := strings.TrimSuffix(s.String(), "\n")
+	if padding := m.Height() - lipgloss.Height(view); padding > 0 {
+		view += strings.Repeat("\n", padding)
 	}
-
-	return s.String()
+	return view
 }
 
 // DidSelectFile returns whether a user has selected a file (on this msg).
