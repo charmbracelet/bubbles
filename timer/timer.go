@@ -168,7 +168,7 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 			return m, nil
 		}
 
-		m.Timeout -= m.Interval
+		m.Timeout -= m.step()
 		m.tag++
 		return m, tea.Batch(m.tick(), m.timedout())
 	}
@@ -196,8 +196,18 @@ func (m *Model) Toggle() tea.Cmd {
 	return m.startStop(!m.Running())
 }
 
+// step returns how much time the next tick takes off the timeout: the
+// interval, or what is left of the timeout when that is shorter, so the timer
+// ends on zero when the timeout is not a multiple of the interval.
+func (m Model) step() time.Duration {
+	if m.Timeout > 0 && m.Timeout < m.Interval {
+		return m.Timeout
+	}
+	return m.Interval
+}
+
 func (m Model) tick() tea.Cmd {
-	return tea.Tick(m.Interval, func(_ time.Time) tea.Msg {
+	return tea.Tick(m.step(), func(_ time.Time) tea.Msg {
 		return TickMsg{ID: m.id, tag: m.tag, Timeout: m.Timedout()}
 	})
 }

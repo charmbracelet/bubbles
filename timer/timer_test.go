@@ -406,3 +406,32 @@ func updateWithTick(t *testing.T, m Model, cmd tea.Cmd) (Model, tea.Cmd) {
 	newM, next := m.Update(tick)
 	return newM, next
 }
+
+// TestTimeoutNotMultipleOfIntervalEndsAtZero verifies that a timeout that is
+// not a multiple of the interval ends on 0s, not on a negative time.
+func TestTimeoutNotMultipleOfIntervalEndsAtZero(t *testing.T) {
+	m := New(100*time.Millisecond, WithInterval(16*time.Millisecond))
+	for range 10 {
+		m, _ = m.Update(TickMsg{ID: m.ID()})
+	}
+	if !m.Timedout() {
+		t.Fatal("expected timer to be timed out")
+	}
+	if m.Timeout != 0 {
+		t.Errorf("expected Timeout to be 0, got %v", m.Timeout)
+	}
+	if view := m.View(); view != "0s" {
+		t.Errorf("expected View to return '0s', got '%s'", view)
+	}
+}
+
+// TestLastTickWaitsOnlyForTheRemainingTime verifies that the tick before the
+// timeout waits for the time left, not for a whole interval.
+func TestLastTickWaitsOnlyForTheRemainingTime(t *testing.T) {
+	m := New(5*time.Millisecond, WithInterval(time.Minute))
+	start := time.Now()
+	m.tick()()
+	if elapsed := time.Since(start); elapsed > 10*time.Second {
+		t.Errorf("expected the last tick to wait about 5ms, waited %v", elapsed)
+	}
+}
