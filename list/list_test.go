@@ -216,3 +216,27 @@ func TestTitleViewWithoutStatusMessageDoesNotTruncate(t *testing.T) {
 		t.Fatalf("expected title %q, got %q", list.Title, got)
 	}
 }
+
+func TestViewFitsHeightBelowListChrome(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		items []Item
+	}{
+		{name: "empty"},
+		{name: "populated", items: []Item{item("first"), item("second"), item("third")}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := New(tc.items, itemDelegate{}, 40, 12)
+			for _, height := range []int{1, 3, 8, 12} {
+				m.SetHeight(height)
+				view := m.View()
+				if lines := strings.Count(view, "\n") + 1; lines != height {
+					t.Errorf("View() at height %d rendered %d lines, want %d", height, lines, height)
+				}
+				if !strings.Contains(ansi.Strip(view), m.Title) {
+					t.Errorf("View() at height %d dropped the title", height)
+				}
+			}
+		})
+	}
+}

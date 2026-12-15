@@ -1108,8 +1108,10 @@ func (m Model) View() string {
 		availHeight -= lipgloss.Height(help)
 	}
 
-	content := lipgloss.NewStyle().Height(availHeight).Render(m.populatedView())
-	sections = append(sections, content)
+	if availHeight > 0 || m.height <= 0 {
+		style := lipgloss.NewStyle().Height(availHeight).MaxHeight(availHeight)
+		sections = append(sections, style.Render(m.populatedView()))
+	}
 
 	if m.showPagination {
 		sections = append(sections, pagination)
@@ -1119,7 +1121,12 @@ func (m Model) View() string {
 		sections = append(sections, help)
 	}
 
-	return lipgloss.JoinVertical(lipgloss.Left, sections...)
+	view := lipgloss.JoinVertical(lipgloss.Left, sections...)
+	// The list chrome and delegate may not fit even when the content is unpadded.
+	if m.height > 0 && lipgloss.Height(view) > m.height {
+		return lipgloss.NewStyle().TabWidth(lipgloss.NoTabConversion).MaxHeight(m.height).Render(view)
+	}
+	return view
 }
 
 func (m Model) titleView() string {
