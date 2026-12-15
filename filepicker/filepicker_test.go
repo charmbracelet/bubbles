@@ -1,12 +1,14 @@
 package filepicker
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 )
 
 // newTestDir creates a directory containing a subdirectory with a file in it.
@@ -32,6 +34,41 @@ func update(tb testing.TB, m Model, msg tea.Msg) Model {
 		m, _ = m.Update(cmd())
 	}
 	return m
+}
+
+func TestViewFitsConfiguredHeight(t *testing.T) {
+	const height = 3
+	for _, tc := range []struct {
+		name  string
+		files int
+	}{
+		{"short listing", 1},
+		{"exact fit", height},
+		{"long listing", height + 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := New()
+			m.CurrentDirectory = t.TempDir()
+			m.AutoHeight = false
+			m.SetHeight(height)
+			for i := range tc.files {
+				path := filepath.Join(m.CurrentDirectory, fmt.Sprintf("entry-%d", i))
+				if err := os.WriteFile(path, nil, 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			m = update(t, m, m.Init()())
+			view := m.View()
+			if got := lipgloss.Height(view); got != m.Height() {
+				t.Fatalf("view height = %d, want %d; view: %q", got, m.Height(), view)
+			}
+			for i := range min(tc.files, height) {
+				if name := fmt.Sprintf("entry-%d", i); !strings.Contains(view, name) {
+					t.Errorf("view does not contain visible entry %q", name)
+				}
+			}
+		})
+	}
 }
 
 // TestNavigateWithoutWindowSize asserts that a file picker which never receives
