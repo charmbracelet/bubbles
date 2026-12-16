@@ -18,4 +18,12 @@ func TestEnsureVisibleShowsTheRequestedLine(t *testing.T) {
 			t.Errorf("EnsureVisible(%d): visible rows are %d to %d, the line is not among them", line, top, top+height-1)
 		}
 	}
+
+	// a line that is already on screen must not scroll the view: the point of
+	// EnsureVisible is to move as little as possible
+	m.GotoTop()
+	m.EnsureVisible(1, 0, 5)
+	if got := m.YOffset(); got != 0 {
+		t.Errorf("EnsureVisible(1) on a visible line scrolled to %d, want 0", got)
+	}
 }
