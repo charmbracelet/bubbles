@@ -233,10 +233,28 @@ func TestViewFitsHeightBelowListChrome(t *testing.T) {
 				if lines := strings.Count(view, "\n") + 1; lines != height {
 					t.Errorf("View() at height %d rendered %d lines, want %d", height, lines, height)
 				}
-				if !strings.Contains(ansi.Strip(view), m.Title) {
+				if len(tc.items) == 0 && !strings.Contains(ansi.Strip(view), m.Title) {
 					t.Errorf("View() at height %d dropped the title", height)
 				}
 			}
 		})
+	}
+}
+
+func TestShortViewKeepsCurrentItem(t *testing.T) {
+	m := New([]Item{item("first"), item("second"), item("third")}, itemDelegate{}, 40, 12)
+	for _, height := range []int{1, 3, 5, 7} {
+		m.SetHeight(height)
+		m.Select(1)
+		view := ansi.Strip(m.View())
+		if !strings.Contains(view, "second") || strings.Count(view, "\n")+1 > height {
+			t.Errorf("height %d: selected row did not fit: %q", height, view)
+		}
+	}
+	m.SetHeight(1)
+	m.SetFilterText("second")
+	m.SetFilterState(Filtering)
+	if view := ansi.Strip(m.View()); !strings.Contains(view, "Filter:") || strings.Contains(view, "1. second") {
+		t.Errorf("height 1: active filter should take priority: %q", view)
 	}
 }

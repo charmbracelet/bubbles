@@ -1081,43 +1081,68 @@ func (m Model) FullHelp() [][]key.Binding {
 func (m Model) View() string {
 	var (
 		sections    []string
+		header      []string
 		availHeight = m.height
 	)
 
 	if m.showTitle || (m.showFilter && m.filteringEnabled) {
 		v := m.titleView()
-		sections = append(sections, v)
+		header = append(header, v)
 		availHeight -= lipgloss.Height(v)
 	}
 
 	if m.showStatusBar {
 		v := m.statusView()
-		sections = append(sections, v)
+		header = append(header, v)
 		availHeight -= lipgloss.Height(v)
 	}
 
+	showPagination := m.showPagination
 	var pagination string
-	if m.showPagination {
+	if showPagination {
 		pagination = m.paginationView()
 		availHeight -= lipgloss.Height(pagination)
 	}
 
+	showHelp := m.showHelp
 	var help string
-	if m.showHelp {
+	if showHelp {
 		help = m.helpView()
 		availHeight -= lipgloss.Height(help)
 	}
 
+	// A non-empty list should still show the current item in a short pane.
+	// Keep an active filter prompt ahead of the item if both cannot fit.
+	if m.height > 0 && availHeight <= 0 && len(m.VisibleItems()) > 0 {
+		if showHelp {
+			showHelp = false
+			availHeight += lipgloss.Height(help)
+		}
+		if availHeight <= 0 && showPagination {
+			showPagination = false
+			availHeight += lipgloss.Height(pagination)
+		}
+		if availHeight <= 0 && m.showStatusBar {
+			availHeight += lipgloss.Height(header[len(header)-1])
+			header = header[:len(header)-1]
+		}
+		if availHeight <= 0 && len(header) > 0 && !(m.showFilter && m.filteringEnabled && m.filterState == Filtering) {
+			availHeight += lipgloss.Height(header[0])
+			header = header[:0]
+		}
+	}
+
+	sections = append(sections, header...)
 	if availHeight > 0 || m.height <= 0 {
 		style := lipgloss.NewStyle().Height(availHeight).MaxHeight(availHeight)
 		sections = append(sections, style.Render(m.populatedView()))
 	}
 
-	if m.showPagination {
+	if showPagination {
 		sections = append(sections, pagination)
 	}
 
-	if m.showHelp {
+	if showHelp {
 		sections = append(sections, help)
 	}
 
