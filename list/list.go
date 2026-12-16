@@ -77,8 +77,13 @@ func (f filteredItems) items() []Item {
 }
 
 // FilterMatchesMsg contains data about items matched during filtering. The
-// message should be routed to Update for processing.
-type FilterMatchesMsg []filteredItem
+// message should be routed to Update for processing. Replies computed for an
+// older filter text or an earlier filtering request are ignored.
+type FilterMatchesMsg struct {
+	filterText string
+	generation uint64
+	matches    filteredItems
+}
 
 // FilterFunc takes a term and a list of strings to search through
 // (defined by Item#FilterValue).
@@ -227,6 +232,11 @@ type Model struct {
 	// this field should be considered ephemeral.
 	filteredItems filteredItems
 
+	// filterGeneration is incremented whenever filtering is reset or a new
+	// filtering request is started, so stale FilterMatchesMsg replies can be
+	// ignored.
+	filterGeneration uint64
+
 	delegate ItemDelegate
 }
 
@@ -307,10 +317,10 @@ func (m *Model) SetShowTitle(v bool) {
 func (m *Model) SetFilterText(filter string) {
 	m.filterState = Filtering
 	m.FilterInput.SetValue(filter)
-	cmd := filterItems(*m)
+	cmd := m.filterItems()
 	msg := cmd()
 	fmm, _ := msg.(FilterMatchesMsg)
-	m.filteredItems = filteredItems(fmm)
+	m.filteredItems = fmm.matches
 	m.filterState = FilterApplied
 	m.GoToStart()
 	m.FilterInput.CursorEnd()
@@ -410,7 +420,7 @@ func (m *Model) SetItems(i []Item) tea.Cmd {
 
 	if m.filterState != Unfiltered {
 		m.filteredItems = nil
-		cmd = filterItems(*m)
+		cmd = m.filterItems()
 	}
 
 	m.updatePagination()
@@ -440,7 +450,7 @@ func (m *Model) SetItem(index int, item Item) tea.Cmd {
 	m.items[index] = item
 
 	if m.filterState != Unfiltered {
-		cmd = filterItems(*m)
+		cmd = m.filterItems()
 	}
 
 	m.updatePagination()
@@ -454,7 +464,7 @@ func (m *Model) InsertItem(index int, item Item) tea.Cmd {
 	m.items = insertItemIntoSlice(m.items, item, index)
 
 	if m.filterState != Unfiltered {
-		cmd = filterItems(*m)
+		cmd = m.filterItems()
 	}
 
 	m.updatePagination()
@@ -750,6 +760,7 @@ func (m *Model) resetFiltering() {
 	m.filterState = Unfiltered
 	m.FilterInput.Reset()
 	m.filteredItems = nil
+	m.filterGeneration++
 	m.updatePagination()
 	m.updateKeybindings()
 }
@@ -865,7 +876,10 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 		}
 
 	case FilterMatchesMsg:
-		m.filteredItems = filteredItems(msg)
+		if msg.filterText != m.FilterInput.Value() || msg.generation != m.filterGeneration {
+			return m, nil
+		}
+		m.filteredItems = msg.matches
 		return m, nil
 
 	case spinner.TickMsg:
@@ -991,7 +1005,7 @@ func (m *Model) handleFiltering(msg tea.Msg) tea.Cmd {
 
 	// If the filtering input has changed, request updated filtering
 	if filterChanged {
-		cmds = append(cmds, filterItems(*m))
+		cmds = append(cmds, m.filterItems())
 		m.KeyMap.AcceptWhileFiltering.SetEnabled(m.FilterInput.Value() != "")
 	}
 
@@ -1289,13 +1303,21 @@ func (m Model) spinnerView() string {
 	return m.spinner.View()
 }
 
-func filterItems(m Model) tea.Cmd {
+func (m *Model) filterItems() tea.Cmd {
+	m.filterGeneration++
+	generation := m.filterGeneration
+	filterText := m.FilterInput.Value()
+	model := *m
 	return func() tea.Msg {
-		if m.FilterInput.Value() == "" || m.filterState == Unfiltered {
-			return FilterMatchesMsg(m.itemsAsFilterItems()) // return nothing
+		if filterText == "" || model.filterState == Unfiltered {
+			return FilterMatchesMsg{
+				filterText: filterText,
+				generation: generation,
+				matches:    model.itemsAsFilterItems(), // return nothing
+			}
 		}
 
-		items := m.items
+		items := model.items
 		targets := make([]string, len(items))
 
 		for i, t := range items {
@@ -1303,7 +1325,7 @@ func filterItems(m Model) tea.Cmd {
 		}
 
 		filterMatches := []filteredItem{}
-		for _, r := range m.Filter(m.FilterInput.Value(), targets) {
+		for _, r := range model.Filter(filterText, targets) {
 			filterMatches = append(filterMatches, filteredItem{
 				index:   r.Index,
 				item:    items[r.Index],
@@ -1311,7 +1333,11 @@ func filterItems(m Model) tea.Cmd {
 			})
 		}
 
-		return FilterMatchesMsg(filterMatches)
+		return FilterMatchesMsg{
+			filterText: filterText,
+			generation: generation,
+			matches:    filterMatches,
+		}
 	}
 }
 
