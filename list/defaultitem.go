@@ -88,6 +88,7 @@ type DefaultDelegate struct {
 	ShortHelpFunc   func() []key.Binding
 	FullHelpFunc    func() [][]key.Binding
 	height          int
+	explicitHeight  bool
 	spacing         int
 }
 
@@ -105,13 +106,22 @@ func NewDefaultDelegate() DefaultDelegate {
 	}
 }
 
-// SetHeight sets the preferred number of text rows when descriptions are shown.
+// SetHeight sets the preferred item height when descriptions are shown.
 func (d *DefaultDelegate) SetHeight(i int) {
 	d.height = i
+	d.explicitHeight = true
 }
 
-// Height returns the preferred height including the title and description styles.
+// Height returns the preferred item height.
 func (d DefaultDelegate) Height() int {
+	return d.heightForStyles(true)
+}
+
+func (d DefaultDelegate) heightForStyles(includeDimmed bool) int {
+	if d.ShowDescription && d.explicitHeight {
+		return d.height
+	}
+
 	styles := d.Styles
 	itemHeight := func(title, description lipgloss.Style) int {
 		rows := styledRows(title, 1)
@@ -120,11 +130,14 @@ func (d DefaultDelegate) Height() int {
 		}
 		return max(d.height, rows+styledRows(description, max(1, d.height-1)))
 	}
-	return max(
+	rows := max(
 		itemHeight(styles.NormalTitle, styles.NormalDesc),
 		itemHeight(styles.SelectedTitle, styles.SelectedDesc),
-		itemHeight(styles.DimmedTitle, styles.DimmedDesc),
 	)
+	if includeDimmed {
+		rows = max(rows, itemHeight(styles.DimmedTitle, styles.DimmedDesc))
+	}
+	return rows
 }
 
 func styledRows(style lipgloss.Style, rows int) int {

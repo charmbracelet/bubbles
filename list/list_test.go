@@ -64,6 +64,76 @@ func TestDefaultDelegateTitlePaddingFitsListHeight(t *testing.T) {
 	}
 }
 
+func newPaginationTestList(delegate ItemDelegate, height int) Model {
+	items := make([]Item, 12)
+	for i := range items {
+		items[i] = describedItem(fmt.Sprintf("Item %d", i+1))
+	}
+	model := New(items, delegate, 60, height)
+	model.SetShowTitle(false)
+	model.SetShowFilter(false)
+	model.SetShowStatusBar(false)
+	model.SetShowPagination(false)
+	model.SetShowHelp(false)
+	return model
+}
+
+func TestDefaultDelegateKeepsExplicitHeight(t *testing.T) {
+	delegate := NewDefaultDelegate()
+	delegate.Styles.NormalTitle = delegate.Styles.NormalTitle.PaddingTop(1)
+	delegate.Styles.SelectedTitle = delegate.Styles.SelectedTitle.PaddingTop(1)
+	delegate.Styles.DimmedTitle = delegate.Styles.DimmedTitle.PaddingTop(1)
+	delegate.SetHeight(3)
+
+	model := newPaginationTestList(delegate, 16)
+	if got := delegate.Height(); got != 3 {
+		t.Errorf("delegate height = %d, want 3", got)
+	}
+	if got := model.Paginator.PerPage; got != 4 {
+		t.Errorf("items per page = %d, want 4", got)
+	}
+}
+
+func TestDefaultDelegatePaginationWithFilteringDisabled(t *testing.T) {
+	delegate := NewDefaultDelegate()
+	delegate.SetSpacing(0)
+	delegate.Styles.DimmedTitle = delegate.Styles.DimmedTitle.PaddingTop(2)
+
+	for _, tc := range []struct {
+		name     string
+		delegate ItemDelegate
+	}{
+		{"value", delegate},
+		{"pointer", &delegate},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			model := newPaginationTestList(tc.delegate, 12)
+			if got := model.Paginator.PerPage; got != 3 {
+				t.Errorf("items per page with filtering enabled = %d, want 3", got)
+			}
+
+			model.SetFilteringEnabled(false)
+			if got := model.Paginator.PerPage; got != 6 {
+				t.Errorf("items per page with filtering disabled = %d, want 6", got)
+			}
+
+			model.SetFilterState(Filtering)
+			if got := model.Paginator.PerPage; got != 3 {
+				t.Errorf("items per page when filtering starts programmatically = %d, want 3", got)
+			}
+			model.SetFilterState(Unfiltered)
+			if got := model.Paginator.PerPage; got != 6 {
+				t.Errorf("items per page after clearing the filter = %d, want 6", got)
+			}
+
+			model.SetFilteringEnabled(true)
+			if got := model.Paginator.PerPage; got != 3 {
+				t.Errorf("items per page with filtering reenabled = %d, want 3", got)
+			}
+		})
+	}
+}
+
 func TestStatusBarItemName(t *testing.T) {
 	list := New([]Item{item("foo"), item("bar")}, itemDelegate{}, 10, 10)
 	expected := "2 items"

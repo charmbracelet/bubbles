@@ -283,9 +283,12 @@ func New(items []Item, delegate ItemDelegate, width, height int) Model {
 // SetFilteringEnabled enables or disables filtering. Note that this is different
 // from ShowFilter, which merely hides or shows the input view.
 func (m *Model) SetFilteringEnabled(v bool) {
+	changed := m.filteringEnabled != v
 	m.filteringEnabled = v
-	if !v {
+	if !v && m.filterState != Unfiltered {
 		m.resetFiltering()
+	} else if changed {
+		m.updatePagination()
 	}
 	m.updateKeybindings()
 }
@@ -320,10 +323,14 @@ func (m *Model) SetFilterText(filter string) {
 
 // SetFilterState allows setting the filtering state manually.
 func (m *Model) SetFilterState(state FilterState) {
+	wasFiltering := m.filterState == Filtering
 	m.GoToStart()
 	m.filterState = state
 	m.FilterInput.CursorEnd()
 	m.FilterInput.Focus()
+	if !m.filteringEnabled && wasFiltering != (state == Filtering) {
+		m.updatePagination()
+	}
 	m.updateKeybindings()
 }
 
@@ -811,6 +818,18 @@ func (m *Model) updateKeybindings() {
 	}
 }
 
+func (m Model) delegateHeight() int {
+	includeDimmed := m.filteringEnabled || m.filterState == Filtering
+	switch delegate := m.delegate.(type) {
+	case DefaultDelegate:
+		return delegate.heightForStyles(includeDimmed)
+	case *DefaultDelegate:
+		return delegate.heightForStyles(includeDimmed)
+	default:
+		return m.delegate.Height()
+	}
+}
+
 // Update pagination according to the amount of items for the current state.
 func (m *Model) updatePagination() {
 	index := m.Index()
@@ -829,7 +848,7 @@ func (m *Model) updatePagination() {
 		availHeight -= lipgloss.Height(m.helpView())
 	}
 
-	m.Paginator.PerPage = max(1, availHeight/(m.delegate.Height()+m.delegate.Spacing()))
+	m.Paginator.PerPage = max(1, availHeight/(m.delegateHeight()+m.delegate.Spacing()))
 
 	if pages := len(m.VisibleItems()); pages < 1 {
 		m.Paginator.SetTotalPages(1)
@@ -1271,9 +1290,10 @@ func (m Model) populatedView() string {
 	// have been.
 	itemsOnPage := m.Paginator.ItemsOnPage(len(items))
 	if itemsOnPage < m.Paginator.PerPage {
-		n := (m.Paginator.PerPage - itemsOnPage) * (m.delegate.Height() + m.delegate.Spacing())
+		height := m.delegateHeight()
+		n := (m.Paginator.PerPage - itemsOnPage) * (height + m.delegate.Spacing())
 		if len(items) == 0 {
-			n -= m.delegate.Height() - 1
+			n -= height - 1
 		}
 		fmt.Fprint(&b, strings.Repeat("\n", n))
 	}
