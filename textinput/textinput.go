@@ -149,6 +149,11 @@ type Model struct {
 	// Should the input suggest to complete
 	ShowSuggestions bool
 
+	// SuggestCurrentWord matches suggestions against the whitespace-delimited
+	// word immediately before the cursor. Other words in the input are kept
+	// when accepting a suggestion.
+	SuggestCurrentWord bool
+
 	// suggestions is a list of suggestions that may be used to complete the
 	// input.
 	suggestions            [][]rune
@@ -250,6 +255,9 @@ func (m Model) Position() int {
 func (m *Model) SetCursor(pos int) {
 	m.pos = clamp(pos, 0, len(m.value))
 	m.handleOverflow()
+	if m.SuggestCurrentWord {
+		m.updateSuggestions()
+	}
 }
 
 // CursorStart moves the cursor to the start of the input field.
@@ -578,8 +586,13 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 	keyMsg, ok := msg.(tea.KeyPressMsg)
 	if ok && key.Matches(keyMsg, m.KeyMap.AcceptSuggestion) {
 		if m.canAcceptSuggestion() {
-			m.value = append(m.value, m.matchedSuggestions[m.currentSuggestionIndex][len(m.value):]...)
-			m.CursorEnd()
+			tail := m.suggestionTail()
+			if m.SuggestCurrentWord {
+				m.insertRunesFromUserInput(tail)
+			} else {
+				m.value = append(m.value, tail...)
+				m.CursorEnd()
+			}
 		}
 	}
 
@@ -645,9 +658,11 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 
 	case tea.PasteMsg:
 		m.insertRunesFromUserInput([]rune(msg.Content))
+		m.updateSuggestions()
 
 	case pasteMsg:
 		m.insertRunesFromUserInput([]rune(msg))
+		m.updateSuggestions()
 
 	case pasteErrMsg:
 		m.Err = msg
@@ -699,20 +714,42 @@ func (m Model) View() string {
 	}
 
 	var completion string
+	available := max(0, m.Width()+1-valWidth)
+	if m.SuggestCurrentWord && m.Width() == 0 {
+		available = uniseg.StringWidth(m.echoTransform(string(m.suggestionTail())))
+	}
 	if pos < len(value) { //nolint:nestif
 		char := m.echoTransform(string(value[pos]))
-		m.virtualCursor.SetChar(char)
-		v += m.virtualCursor.View()                            // cursor and text under it
-		v += styleText(m.echoTransform(string(value[pos+1:]))) // text after cursor
-		completion = m.completionView(0, max(0, m.Width()+1-valWidth))
+		if m.SuggestCurrentWord && m.focus && available > 0 {
+			tail := m.suggestionTail()
+			if len(tail) > 0 && uniseg.StringWidth(string(tail[0])) <= available {
+				m.virtualCursor.TextStyle = styles.Suggestion
+				m.virtualCursor.SetChar(m.echoTransform(string(tail[0])))
+				completion = m.completionView(0, available)
+				v += m.virtualCursor.View() + m.completionView(1, available-uniseg.StringWidth(string(tail[0])))
+				v += styleText(m.echoTransform(string(value[pos:])))
+			} else {
+				m.virtualCursor.SetChar(char)
+				v += m.virtualCursor.View() + styleText(m.echoTransform(string(value[pos+1:])))
+			}
+		} else {
+			m.virtualCursor.SetChar(char)
+			v += m.virtualCursor.View()
+			v += styleText(m.echoTransform(string(value[pos+1:])))
+			completion = m.completionView(0, available)
+		}
 	} else {
 		if m.focus && m.canAcceptSuggestion() {
-			suggestion := m.matchedSuggestions[m.currentSuggestionIndex]
-			if len(value) < len(suggestion) {
+			tail := m.suggestionTail()
+			if len(tail) > 0 {
 				m.virtualCursor.TextStyle = styles.Suggestion
-				m.virtualCursor.SetChar(m.echoTransform(string(suggestion[pos])))
+				m.virtualCursor.SetChar(m.echoTransform(string(tail[0])))
 				v += m.virtualCursor.View()
-				completion = m.completionView(1, max(0, m.Width()-valWidth))
+				if m.SuggestCurrentWord && m.Width() == 0 {
+					completion = m.completionView(1, available)
+				} else {
+					completion = m.completionView(1, max(0, m.Width()-valWidth))
+				}
 			} else {
 				m.virtualCursor.SetChar(" ")
 				v += m.virtualCursor.View()
@@ -722,7 +759,7 @@ func (m Model) View() string {
 			v += m.virtualCursor.View()
 		}
 	}
-	if completion != "" {
+	if completion != "" && !(m.SuggestCurrentWord && pos < len(value)) {
 		v += completion
 	}
 
@@ -806,17 +843,12 @@ func clamp(v, low, high int) int {
 }
 
 func (m Model) completionView(offset, maxWidth int) string {
-	if !m.canAcceptSuggestion() {
+	suffix := m.suggestionTail()
+	if len(suffix) <= offset || maxWidth <= 0 {
 		return ""
 	}
 
-	sraw := m.matchedSuggestions[m.currentSuggestionIndex]
-	value := m.value
-	if len(value) >= len(sraw) || maxWidth <= 0 {
-		return ""
-	}
-
-	tail := string(sraw[len(value)+offset:])
+	tail := m.echoTransform(string(suffix[offset:]))
 	// Keep the suggestion within the input width so the rendered line doesn't
 	// overflow the space given to the text input.
 	tail = ansi.Truncate(tail, maxWidth, "")
@@ -858,7 +890,35 @@ func (m *Model) CurrentSuggestion() string {
 // canAcceptSuggestion returns whether there is an acceptable suggestion to
 // autocomplete the current value.
 func (m *Model) canAcceptSuggestion() bool {
-	return len(m.matchedSuggestions) > 0
+	return m.ShowSuggestions && m.currentSuggestionIndex < len(m.matchedSuggestions)
+}
+
+func (m Model) suggestionPrefix() []rune {
+	if !m.SuggestCurrentWord {
+		return m.value
+	}
+
+	// Only complete a word at its end, leaving the text to the right intact.
+	if m.pos < len(m.value) && !unicode.IsSpace(m.value[m.pos]) {
+		return nil
+	}
+	start := m.pos
+	for start > 0 && !unicode.IsSpace(m.value[start-1]) {
+		start--
+	}
+	return m.value[start:m.pos]
+}
+
+func (m Model) suggestionTail() []rune {
+	if !m.canAcceptSuggestion() {
+		return nil
+	}
+	prefix := m.suggestionPrefix()
+	suggestion := m.matchedSuggestions[m.currentSuggestionIndex]
+	if len(prefix) == 0 || len(suggestion) <= len(prefix) {
+		return nil
+	}
+	return suggestion[len(prefix):]
 }
 
 // updateSuggestions refreshes the list of matching suggestions.
@@ -867,17 +927,17 @@ func (m *Model) updateSuggestions() {
 		return
 	}
 
-	if len(m.value) <= 0 || len(m.suggestions) <= 0 {
-		m.matchedSuggestions = [][]rune{}
+	prefix := m.suggestionPrefix()
+	if len(prefix) == 0 || len(m.suggestions) == 0 {
+		m.matchedSuggestions = nil
+		m.currentSuggestionIndex = 0
 		return
 	}
 
 	matches := [][]rune{}
-	for _, s := range m.suggestions {
-		suggestion := string(s)
-
-		if strings.HasPrefix(strings.ToLower(suggestion), strings.ToLower(string(m.value))) {
-			matches = append(matches, []rune(suggestion))
+	for _, suggestion := range m.suggestions {
+		if len(suggestion) >= len(prefix) && strings.EqualFold(string(suggestion[:len(prefix)]), string(prefix)) {
+			matches = append(matches, suggestion)
 		}
 	}
 	if !reflect.DeepEqual(matches, m.matchedSuggestions) {
