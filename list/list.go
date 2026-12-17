@@ -227,7 +227,8 @@ type Model struct {
 	// this field should be considered ephemeral.
 	filteredItems filteredItems
 
-	delegate ItemDelegate
+	delegate              ItemDelegate
+	defaultDelegateHeight int
 }
 
 // New returns a new model with sensible defaults.
@@ -818,16 +819,23 @@ func (m *Model) updateKeybindings() {
 	}
 }
 
-func (m Model) delegateHeight() int {
+func (m Model) measureDefaultDelegateHeight() int {
 	includeDimmed := m.filteringEnabled || m.filterState == Filtering
 	switch delegate := m.delegate.(type) {
 	case DefaultDelegate:
-		return delegate.heightForStyles(includeDimmed)
+		return delegate.heightForItems(m.items, includeDimmed)
 	case *DefaultDelegate:
-		return delegate.heightForStyles(includeDimmed)
+		return delegate.heightForItems(m.items, includeDimmed)
 	default:
-		return m.delegate.Height()
+		return 0
 	}
+}
+
+func (m Model) delegateHeight() int {
+	if m.defaultDelegateHeight > 0 {
+		return m.defaultDelegateHeight
+	}
+	return m.delegate.Height()
 }
 
 // Update pagination according to the amount of items for the current state.
@@ -848,6 +856,7 @@ func (m *Model) updatePagination() {
 		availHeight -= lipgloss.Height(m.helpView())
 	}
 
+	m.defaultDelegateHeight = m.measureDefaultDelegateHeight()
 	m.Paginator.PerPage = max(1, availHeight/(m.delegateHeight()+m.delegate.Spacing()))
 
 	if pages := len(m.VisibleItems()); pages < 1 {

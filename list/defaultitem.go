@@ -114,21 +114,39 @@ func (d *DefaultDelegate) SetHeight(i int) {
 
 // Height returns the preferred item height.
 func (d DefaultDelegate) Height() int {
-	return d.heightForStyles(true)
-}
-
-func (d DefaultDelegate) heightForStyles(includeDimmed bool) int {
 	if d.ShowDescription && d.explicitHeight {
 		return d.height
 	}
+	return d.heightForStyles(true, max(1, d.height-1))
+}
 
+func (d DefaultDelegate) heightForItems(items []Item, includeDimmed bool) int {
+	maxDescriptionRows := max(1, d.height-1)
+	height := d.heightForStyles(includeDimmed, maxDescriptionRows)
+	if !d.explicitHeight || !d.ShowDescription || maxDescriptionRows == 1 || height <= d.height {
+		return height
+	}
+
+	descriptionRows := 1
+	for _, item := range items {
+		if described, ok := item.(DefaultItem); ok {
+			descriptionRows = max(descriptionRows, strings.Count(described.Description(), "\n")+1)
+			if descriptionRows >= maxDescriptionRows {
+				return height
+			}
+		}
+	}
+	return d.heightForStyles(includeDimmed, descriptionRows)
+}
+
+func (d DefaultDelegate) heightForStyles(includeDimmed bool, descriptionRows int) int {
 	styles := d.Styles
 	itemHeight := func(title, description lipgloss.Style) int {
 		rows := styledRows(title, 1)
 		if !d.ShowDescription {
 			return rows
 		}
-		return max(d.height, rows+styledRows(description, max(1, d.height-1)))
+		return max(d.height, rows+styledRows(description, descriptionRows))
 	}
 	rows := max(
 		itemHeight(styles.NormalTitle, styles.NormalDesc),

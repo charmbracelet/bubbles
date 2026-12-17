@@ -22,6 +22,10 @@ func (i describedItem) Title() string       { return string(i) }
 func (i describedItem) Description() string { return "Item description" }
 func (i describedItem) FilterValue() string { return string(i) }
 
+type multilineDescriptionItem struct{ describedItem }
+
+func (i multilineDescriptionItem) Description() string { return "First line\nSecond line" }
+
 type itemDelegate struct{}
 
 func (d itemDelegate) Height() int                          { return 1 }
@@ -58,9 +62,21 @@ func TestDefaultDelegateTitlePaddingFitsListHeight(t *testing.T) {
 	}
 
 	const height = 22
-	model := New(items, delegate, 60, height)
-	if got := strings.Count(model.View(), "\n") + 1; got != height {
-		t.Fatalf("list with padded titles rendered %d rows, want %d", got, height)
+	explicit := delegate
+	explicit.SetHeight(2)
+	for _, tc := range []struct {
+		name     string
+		delegate DefaultDelegate
+	}{
+		{"automatic_height", delegate},
+		{"explicit_height", explicit},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			model := New(items, tc.delegate, 60, height)
+			if got := strings.Count(model.View(), "\n") + 1; got != height {
+				t.Fatalf("list with padded titles rendered %d rows, want %d", got, height)
+			}
+		})
 	}
 }
 
@@ -91,6 +107,15 @@ func TestDefaultDelegateKeepsExplicitHeight(t *testing.T) {
 	}
 	if got := model.Paginator.PerPage; got != 4 {
 		t.Errorf("items per page = %d, want 4", got)
+	}
+
+	model.SetItems([]Item{multilineDescriptionItem{describedItem("Long description")}})
+	if got := model.Paginator.PerPage; got != 3 {
+		t.Errorf("items per page with two description rows = %d, want 3", got)
+	}
+	model.SetItems([]Item{describedItem("Short description")})
+	if got := model.Paginator.PerPage; got != 4 {
+		t.Errorf("items per page after shortening descriptions = %d, want 4", got)
 	}
 }
 
