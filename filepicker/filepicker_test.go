@@ -144,3 +144,91 @@ func TestLoadedPickerDoesNotNavigatePastLastEntry(t *testing.T) {
 		}
 	}
 }
+
+// TestOpenBeforeDirectoryReadCompletes ensures that a second open cannot use
+// the previous directory's entries while the new directory is being read.
+func TestOpenBeforeDirectoryReadCompletes(t *testing.T) {
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "a", "inner"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "b.txt"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	m := New()
+	m.CurrentDirectory = root
+	m.AutoHeight = false
+	m.SetHeight(5)
+	m, _ = m.Update(m.Init()())
+
+	enter := tea.KeyPressMsg{Code: tea.KeyEnter}
+	m, readDir := m.Update(enter)
+	if readDir == nil {
+		t.Fatal("expected a directory read after opening a")
+	}
+
+	wantDir := filepath.Join(root, "a")
+	m, cmd := m.Update(enter)
+	if cmd != nil {
+		t.Fatal("expected the second open to be ignored while entries are loading")
+	}
+	if m.CurrentDirectory != wantDir {
+		t.Fatalf("CurrentDirectory = %q, want %q", m.CurrentDirectory, wantDir)
+	}
+
+	m, _ = m.Update(readDir())
+	if m.CurrentDirectory != wantDir {
+		t.Fatalf("CurrentDirectory = %q, want %q", m.CurrentDirectory, wantDir)
+	}
+	if _, err := os.Stat(m.CurrentDirectory); err != nil {
+		t.Fatalf("CurrentDirectory does not exist: %v", err)
+	}
+	if len(m.files) != 1 || m.files[0].Name() != "inner" {
+		t.Fatalf("entries = %v, want only inner", m.files)
+	}
+}
+
+// TestBackBeforeDirectoryReadCompletes ensures a late read from the directory
+// being left cannot replace the entries for the directory navigated back to.
+func TestBackBeforeDirectoryReadCompletes(t *testing.T) {
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "a", "inner"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "b.txt"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	m := New()
+	m.CurrentDirectory = root
+	m.AutoHeight = false
+	m.SetHeight(5)
+	m, _ = m.Update(m.Init()())
+
+	enter := tea.KeyPressMsg{Code: tea.KeyEnter}
+	m, readA := m.Update(enter)
+	if readA == nil {
+		t.Fatal("expected a directory read after opening a")
+	}
+
+	back := tea.KeyPressMsg{Code: 'h', Text: "h"}
+	m, readRoot := m.Update(back)
+	if readRoot == nil {
+		t.Fatal("expected a directory read after going back")
+	}
+	if m.CurrentDirectory != root {
+		t.Fatalf("CurrentDirectory = %q, want %q", m.CurrentDirectory, root)
+	}
+
+	// Complete the child read after navigating back; it must be discarded.
+	m, _ = m.Update(readA())
+	if len(m.files) != 0 {
+		t.Fatalf("stale child entries were applied: %v", m.files)
+	}
+
+	m, _ = m.Update(readRoot())
+	if len(m.files) != 2 || m.files[0].Name() != "a" || m.files[1].Name() != "b.txt" {
+		t.Fatalf("root entries = %v, want a and b.txt", m.files)
+	}
+}
