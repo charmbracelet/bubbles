@@ -23,6 +23,9 @@ type Model struct {
 	focus  bool
 	styles Styles
 
+	// A requested table height includes the header; nil keeps the default viewport height.
+	tableHeight *int
+
 	viewport viewport.Model
 	start    int
 	end      int
@@ -121,6 +124,7 @@ func DefaultStyles() Styles {
 // SetStyles sets the table styles.
 func (m *Model) SetStyles(s Styles) {
 	m.styles = s
+	m.updateViewportHeight()
 	m.UpdateViewport()
 }
 
@@ -144,6 +148,7 @@ func New(opts ...Option) Model {
 		opt(&m)
 	}
 
+	m.updateViewportHeight()
 	m.UpdateViewport()
 
 	return m
@@ -163,10 +168,10 @@ func WithRows(rows []Row) Option {
 	}
 }
 
-// WithHeight sets the height of the table.
+// WithHeight sets the total height of the table, including its header.
 func WithHeight(h int) Option {
 	return func(m *Model) {
-		m.viewport.SetHeight(h - lipgloss.Height(m.headersView()))
+		m.tableHeight = &h
 	}
 }
 
@@ -318,6 +323,7 @@ func (m *Model) SetRows(r []Row) {
 // SetColumns sets a new columns state.
 func (m *Model) SetColumns(c []Column) {
 	m.cols = c
+	m.updateViewportHeight()
 	m.UpdateViewport()
 }
 
@@ -327,10 +333,17 @@ func (m *Model) SetWidth(w int) {
 	m.UpdateViewport()
 }
 
-// SetHeight sets the height of the viewport of the table.
+// SetHeight sets the total height of the table, including its header.
 func (m *Model) SetHeight(h int) {
-	m.viewport.SetHeight(h - lipgloss.Height(m.headersView()))
+	m.tableHeight = &h
+	m.updateViewportHeight()
 	m.UpdateViewport()
+}
+
+func (m *Model) updateViewportHeight() {
+	if m.tableHeight != nil {
+		m.viewport.SetHeight(max(0, *m.tableHeight-lipgloss.Height(m.headersView())))
+	}
 }
 
 // Height returns the viewport height of the table.

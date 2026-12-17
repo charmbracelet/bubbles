@@ -100,6 +100,7 @@ func TestNew(t *testing.T) {
 				WithHeight(10),
 			},
 			want: Model{
+				tableHeight: new(10),
 				// Default fields
 				cursor: 0,
 				KeyMap: DefaultKeyMap(),
@@ -763,7 +764,6 @@ func TestModel_View(t *testing.T) {
 				)
 			},
 		},
-		// TODO(fix): since the table height is tied to the viewport height, adding vertical padding to the headers' height directly increases the table height.
 		"Extra padding": {
 			modelFunc: func() Model {
 				s := DefaultStyles()
@@ -772,7 +772,7 @@ func TestModel_View(t *testing.T) {
 
 				return New(
 					WithWidth(60),
-					WithHeight(10),
+					WithHeight(14),
 					WithColumns([]Column{
 						{Title: "Name", Width: 25},
 						{Title: "Country of Origin", Width: 16},
@@ -810,7 +810,6 @@ func TestModel_View(t *testing.T) {
 				)
 			},
 		},
-		// TODO(?): the total height is modified with bordered headers, however not with bordered cells. Is this expected/desired?
 		"Bordered headers": {
 			modelFunc: func() Model {
 				return New(
@@ -1051,5 +1050,42 @@ func TestRenderRowDoesNotDiscardExtraData(t *testing.T) {
 	_ = m.View()
 	if len(m.rows[0]) != 2 || m.rows[0][1] != "extra" {
 		t.Fatal("rendering discarded extra cell data")
+	}
+}
+
+func TestWithHeightIncludesStyledHeaderRegardlessOfOptionOrder(t *testing.T) {
+	const height = 6
+	styles := DefaultStyles()
+	styles.Header = styles.Header.PaddingTop(1)
+	cols := WithColumns([]Column{{Title: "Column", Width: 8}})
+	rows := WithRows([]Row{{"first"}, {"second"}, {"third"}, {"fourth"}, {"fifth"}})
+	for _, tt := range []struct {
+		name string
+		opts []Option
+	}{
+		{"height first", []Option{WithHeight(height), WithWidth(10), cols, rows, WithStyles(styles)}},
+		{"height last", []Option{WithWidth(10), cols, rows, WithStyles(styles), WithHeight(height)}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			m := New(tt.opts...)
+			if got := lipgloss.Height(m.View()); got != height {
+				t.Errorf("rendered height = %d, want %d", got, height)
+			}
+		})
+	}
+}
+
+func TestSetHeightTracksHeaderStyleChanges(t *testing.T) {
+	const height = 6
+	m := New(WithWidth(10),
+		WithColumns([]Column{{Title: "Column", Width: 8}}),
+		WithRows([]Row{{"first"}, {"second"}, {"third"}, {"fourth"}, {"fifth"}}),
+	)
+	m.SetHeight(height)
+	styles := DefaultStyles()
+	styles.Header = styles.Header.PaddingTop(1)
+	m.SetStyles(styles)
+	if got := lipgloss.Height(m.View()); got != height {
+		t.Errorf("rendered height = %d, want %d", got, height)
 	}
 }
