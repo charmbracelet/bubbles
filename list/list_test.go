@@ -133,6 +133,50 @@ func TestRemoveItemWithFilter(t *testing.T) {
 	}
 }
 
+func TestFilteringPreservesGlobalIndices(t *testing.T) {
+	t.Run("GlobalIndex after empty filter", func(t *testing.T) {
+		l := New([]Item{item("foo"), item("bar"), item("baz")}, itemDelegate{}, 20, 20)
+		l.SetFilterText("")
+		l.Select(2)
+
+		if got := l.GlobalIndex(); got != 2 {
+			t.Fatalf("expected GlobalIndex() == 2, got %d", got)
+		}
+	})
+
+	t.Run("RemoveItem non-zero index while filtering", func(t *testing.T) {
+		l := New([]Item{item("foo"), item("bar"), item("baz")}, itemDelegate{}, 20, 20)
+		l, _ = l.Update(tea.KeyPressMsg{Code: '/', Text: "/"})
+		l.RemoveItem(1)
+
+		want := []Item{item("foo"), item("baz")}
+		if got := l.VisibleItems(); !reflect.DeepEqual(got, want) {
+			t.Fatalf("expected visible items %v, got %v", want, got)
+		}
+		if l.FilterState() != Filtering {
+			t.Fatalf("expected FilterState() == Filtering, got %v", l.FilterState())
+		}
+	})
+
+	t.Run("RemoveItem zero index while filtering", func(t *testing.T) {
+		l := New([]Item{item("foo"), item("bar"), item("baz")}, itemDelegate{}, 20, 20)
+		l, _ = l.Update(tea.KeyPressMsg{Code: '/', Text: "/"})
+		l.RemoveItem(0)
+
+		want := []Item{item("bar"), item("baz")}
+		if got := l.VisibleItems(); !reflect.DeepEqual(got, want) {
+			t.Fatalf("expected visible items %v, got %v", want, got)
+		}
+		if l.FilterState() != Filtering {
+			t.Fatalf("expected FilterState() == Filtering, got %v", l.FilterState())
+		}
+		l.Select(1)
+		if got := l.GlobalIndex(); got != 1 {
+			t.Fatalf("expected GlobalIndex() == 1 after removing index 0, got %d", got)
+		}
+	})
+}
+
 func TestSetFilterState(t *testing.T) {
 	tc := []Item{item("foo"), item("bar"), item("baz")}
 
