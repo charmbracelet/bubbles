@@ -155,12 +155,8 @@ func New(t *Node, width, height int) Model {
 	}
 
 	m.SetStyles(DefaultDarkStyles())
+	m.setYOffsets()
 	m.SetSize(width, height)
-	if m.root != nil {
-		m.setYOffsets()
-		m.updateStyles()
-		m.updateViewport(0)
-	}
 	return m
 }
 
@@ -456,7 +452,6 @@ func (m *Model) SetStyles(styles Styles) {
 
 	// call SetSize as it takes into account width/height of the styles frame sizes
 	m.SetSize(m.width, m.height)
-	m.updateViewport(0)
 }
 
 func (m *Model) setRootStyles() {
@@ -518,6 +513,7 @@ func (m *Model) SetSize(width, height int) {
 	}
 	m.viewport.SetHeight(height - hv)
 	m.Help.SetWidth(width)
+	m.updateViewport(0)
 }
 
 // ShortHelp returns bindings to show in the abbreviated help view.
