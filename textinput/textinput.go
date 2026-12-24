@@ -578,7 +578,8 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 	keyMsg, ok := msg.(tea.KeyPressMsg)
 	if ok && key.Matches(keyMsg, m.KeyMap.AcceptSuggestion) {
 		if m.canAcceptSuggestion() {
-			m.value = append(m.value, m.matchedSuggestions[m.currentSuggestionIndex][len(m.value):]...)
+			suffix := m.matchedSuggestions[m.currentSuggestionIndex][len(m.value):]
+			m.SetValue(m.Value() + string(suffix))
 			m.CursorEnd()
 		}
 	}
