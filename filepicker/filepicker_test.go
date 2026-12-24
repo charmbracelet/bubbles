@@ -144,3 +144,67 @@ func TestLoadedPickerDoesNotNavigatePastLastEntry(t *testing.T) {
 		}
 	}
 }
+
+func TestOpenBeforeReadDirArrives(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "a", "inner"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "b.txt"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	m := New()
+	m.CurrentDirectory = root
+	m.AutoHeight = false
+	m.SetHeight(5)
+	m = update(t, m, m.Init()())
+
+	enter := tea.KeyPressMsg{Code: tea.KeyEnter}
+	m, read1 := m.Update(enter)
+	m, read2 := m.Update(enter)
+	if read2 != nil {
+		t.Fatalf("expected second Open before readDirMsg to return nil cmd")
+	}
+	m, _ = m.Update(read1())
+
+	wantDir := filepath.Join(root, "a")
+	if m.CurrentDirectory != wantDir {
+		t.Fatalf("CurrentDirectory = %q, want %q", m.CurrentDirectory, wantDir)
+	}
+	if got := m.View(); !strings.Contains(got, "inner") {
+		t.Fatalf("expected view to contain %q, got %q", "inner", got)
+	}
+}
+
+func TestStaleReadDirIgnoredAfterBack(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "a", "inner"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "b.txt"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	m := New()
+	m.CurrentDirectory = root
+	m.AutoHeight = false
+	m.SetHeight(5)
+	m = update(t, m, m.Init()())
+
+	m, readA := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	m, readRoot := m.Update(tea.KeyPressMsg{Code: tea.KeyBackspace})
+
+	// Deliver the newer root listing first, then the stale listing for a/.
+	m, _ = m.Update(readRoot())
+	m, _ = m.Update(readA())
+
+	if m.CurrentDirectory != root {
+		t.Fatalf("CurrentDirectory = %q, want %q", m.CurrentDirectory, root)
+	}
+	if got := m.View(); !strings.Contains(got, "b.txt") {
+		t.Fatalf("expected view to still show root listing containing %q, got %q", "b.txt", got)
+	}
+}
