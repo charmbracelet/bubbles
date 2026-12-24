@@ -144,3 +144,64 @@ func TestLoadedPickerDoesNotNavigatePastLastEntry(t *testing.T) {
 		}
 	}
 }
+
+// TestOpenFailedReadRestoresDirectory asserts that when reading a directory
+// fails after it was opened, the picker returns to the directory it came from,
+// keeps that directory's entries, and reports the error.
+func TestOpenFailedReadRestoresDirectory(t *testing.T) {
+	root := t.TempDir()
+	vanishing := filepath.Join(root, "vanishing")
+	if err := os.Mkdir(vanishing, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "file.txt"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	m := New()
+	m.CurrentDirectory = root
+	m.SetHeight(5)
+	m = update(t, m, m.Init()())
+	if len(m.files) != 2 || m.files[0].Name() != "vanishing" {
+		t.Fatalf("unexpected entries: %v", m.files)
+	}
+
+	// Replace the directory with a regular file so reading it fails.
+	if err := os.Remove(vanishing); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(vanishing, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	var readCmd tea.Cmd
+	m, readCmd = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	if readCmd == nil {
+		t.Fatal("expected a read command when opening the directory")
+	}
+	msg := readCmd()
+	if _, ok := msg.(errorMsg); !ok {
+		t.Fatalf("expected errorMsg, got %T", msg)
+	}
+	m, _ = m.Update(msg)
+
+	if m.CurrentDirectory != root {
+		t.Fatalf("CurrentDirectory = %q, want %q", m.CurrentDirectory, root)
+	}
+	if m.Err == nil {
+		t.Fatal("expected Err to be set after the failed read")
+	}
+
+	// The listing of root is still shown, so selecting file.txt yields an
+	// existing path.
+	m, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyDown})
+	enter := tea.KeyPressMsg{Code: tea.KeyEnter}
+	m, _ = m.Update(enter)
+	ok, path := m.DidSelectFile(enter)
+	if !ok {
+		t.Fatal("expected file.txt to be selected")
+	}
+	if _, err := os.Stat(path); err != nil {
+		t.Fatalf("selected path %q: %v", path, err)
+	}
+}

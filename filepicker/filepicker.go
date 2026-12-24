@@ -133,6 +133,12 @@ type Model struct {
 	// CurrentDirectory is the directory that the user is currently in.
 	CurrentDirectory string
 
+	// Err is the error from the most recent failed directory read, if any.
+	Err error
+
+	pending    navState
+	hasPending bool
+
 	// AllowedTypes specifies which file types the user may select.
 	// If empty the user may select any file.
 	AllowedTypes []string
@@ -165,6 +171,16 @@ type stack struct {
 	Push   func(int)
 	Pop    func() int
 	Length func() int
+}
+
+// navState is the picker state from before entering or leaving a directory,
+// kept until the directory read finishes so a failed read can be undone.
+type navState struct {
+	dir                                  string
+	selected, minIdx, maxIdx             int
+	pushedView                           bool
+	poppedView                           bool
+	viewSelected, viewMinIdx, viewMaxIdx int
 }
 
 func newStack() stack {
@@ -261,6 +277,26 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 		}
 		m.files = msg.entries
 		m.maxIdx = max(m.maxIdx, m.bottomIdx(m.minIdx))
+		m.Err = nil
+		m.hasPending = false
+	case errorMsg:
+		m.Err = msg.err
+		if m.hasPending {
+			p := m.pending
+			if p.pushedView {
+				m.popView()
+			}
+			if p.poppedView {
+				m.selectedStack.Push(p.viewSelected)
+				m.minStack.Push(p.viewMinIdx)
+				m.maxStack.Push(p.viewMaxIdx)
+			}
+			m.CurrentDirectory = p.dir
+			m.selected = p.selected
+			m.minIdx = p.minIdx
+			m.maxIdx = p.maxIdx
+			m.hasPending = false
+		}
 	case tea.WindowSizeMsg:
 		if m.AutoHeight {
 			m.SetHeight(msg.Height - marginBottom)
@@ -319,9 +355,20 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 				m.maxIdx = m.minIdx + m.Height()
 			}
 		case key.Matches(msg, m.KeyMap.Back):
+			m.pending = navState{
+				dir:      m.CurrentDirectory,
+				selected: m.selected,
+				minIdx:   m.minIdx,
+				maxIdx:   m.maxIdx,
+			}
+			m.hasPending = true
 			m.CurrentDirectory = filepath.Dir(m.CurrentDirectory)
 			if m.selectedStack.Length() > 0 {
 				m.selected, m.minIdx, m.maxIdx = m.popView()
+				m.pending.poppedView = true
+				m.pending.viewSelected = m.selected
+				m.pending.viewMinIdx = m.minIdx
+				m.pending.viewMaxIdx = m.maxIdx
 			} else {
 				m.selected = 0
 				m.minIdx = 0
@@ -363,6 +410,14 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 				break
 			}
 
+			m.pending = navState{
+				dir:        m.CurrentDirectory,
+				selected:   m.selected,
+				minIdx:     m.minIdx,
+				maxIdx:     m.maxIdx,
+				pushedView: true,
+			}
+			m.hasPending = true
 			m.CurrentDirectory = filepath.Join(m.CurrentDirectory, f.Name())
 			m.pushView(m.selected, m.minIdx, m.maxIdx)
 			m.selected = 0
