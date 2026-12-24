@@ -40,7 +40,7 @@ very flexible and powerful.
 If you just want to alter the default style you could do something like:
 
 ```go
-import "github.com/charmbracelet/bubbles/v2/list"
+import "charm.land/bubbles/v2/list"
 
 // Create a new default delegate
 d := list.NewDefaultDelegate()
@@ -65,7 +65,7 @@ For full control over the way list items are rendered you can also define your
 own `ItemDelegate` too ([example][customDelegate]).
 
 [kancli]: https://github.com/charmbracelet/kancli/blob/main/main.go#L45
-[itemDelegate]: https://pkg.go.dev/github.com/charmbracelet/bubbles/list#ItemDelegate
+[itemDelegate]: https://pkg.go.dev/charm.land/bubbles/v2/list#ItemDelegate
 [replacedLine]: https://github.com/charmbracelet/bubbletea/blob/main/examples/list-default/main.go#L77
 [listDefault]: https://github.com/charmbracelet/bubbletea/tree/main/examples/list-default
 [customDelegate]: https://github.com/charmbracelet/bubbletea/blob/main/examples/list-simple/main.go#L29-L50
