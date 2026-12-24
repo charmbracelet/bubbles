@@ -519,7 +519,7 @@ func (m Model) SelectedItem() Item {
 //
 // See DefaultItemView for a usage example.
 func (m Model) MatchesForItem(index int) []int {
-	if m.filteredItems == nil || index >= len(m.filteredItems) {
+	if m.filteredItems == nil || index < 0 || index >= len(m.filteredItems) {
 		return nil
 	}
 	return m.filteredItems[index].matches
@@ -538,7 +538,7 @@ func (m Model) Index() int {
 func (m Model) GlobalIndex() int {
 	index := m.Index()
 
-	if m.filteredItems == nil || index >= len(m.filteredItems) {
+	if m.filteredItems == nil || index < 0 || index >= len(m.filteredItems) {
 		return index
 	}
 
