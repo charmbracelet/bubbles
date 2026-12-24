@@ -93,6 +93,28 @@ func TestFullHelpStylesColumnPaddingSkipsDisabledBindings(t *testing.T) {
 	}
 }
 
+func TestHelpEllipsisExactWidth(t *testing.T) {
+	m := New()
+	a := key.NewBinding(key.WithKeys("a"), key.WithHelp("a", "add"))
+	b := key.NewBinding(key.WithKeys("b"), key.WithHelp("b", "back"))
+
+	for _, tc := range []struct {
+		width int
+		want  string
+	}{
+		{6, "a add"},
+		{7, "a add …"},
+	} {
+		m.SetWidth(tc.width)
+		if got := ansi.Strip(m.ShortHelpView([]key.Binding{a, b})); got != tc.want {
+			t.Errorf("short help at width %d = %q, want %q", tc.width, got, tc.want)
+		}
+		if got := ansi.Strip(m.FullHelpView([][]key.Binding{{a}, {b}})); got != tc.want {
+			t.Errorf("full help at width %d = %q, want %q", tc.width, got, tc.want)
+		}
+	}
+}
+
 func TestShortHelpFitsWidth(t *testing.T) {
 	k := key.WithKeys("x")
 	kb := []key.Binding{
