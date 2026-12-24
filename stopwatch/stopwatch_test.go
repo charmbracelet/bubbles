@@ -5,6 +5,25 @@ import (
 	"time"
 )
 
+func TestDuplicateFirstTick(t *testing.T) {
+	m := New()
+	m, _ = m.Update(StartStopMsg{ID: m.id, running: true})
+
+	// Two starts before the first tick schedule ticks with the same tag.
+	first := TickMsg{ID: m.id, tag: m.tag}
+	m, cmd := m.Update(first)
+	if cmd == nil {
+		t.Fatal("first tick should schedule the next tick")
+	}
+	m, cmd = m.Update(first)
+	if cmd != nil {
+		t.Fatal("duplicate first tick scheduled another tick")
+	}
+	if _, cmd := m.Update(TickMsg{ID: m.id}); cmd == nil {
+		t.Fatal("an untagged tick should still be accepted")
+	}
+}
+
 func TestNewDefaultInterval(t *testing.T) {
 	m := New()
 	if m.Interval != time.Second {
