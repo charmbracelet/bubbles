@@ -130,7 +130,8 @@ func WithColorFunc(fn ColorFunc) Option {
 }
 
 // WithFillCharacters sets the characters used to construct the full and empty
-// components of the progress bar.
+// components of the progress bar. Double-width characters occupy two cells;
+// a remaining cell that cannot fit a character is padded with a space.
 func WithFillCharacters(full rune, empty rune) Option {
 	return func(m *Model) {
 		m.Full = full
@@ -364,7 +365,11 @@ func (m Model) barView(b *strings.Builder, percent float64, textWidth int) {
 		fw = int(math.Round((float64(tw) * percent))) // filled width
 	)
 
-	fw = max(0, min(tw, fw))
+	fullChar, emptyChar := string(m.Full), string(m.Empty)
+	fullWidth, emptyWidth := max(1, ansi.StringWidth(fullChar)), max(1, ansi.StringWidth(emptyChar))
+	fullCount := fw / fullWidth
+	emptyCells := tw - fw
+	emptyCount := emptyCells / emptyWidth
 
 	isHalfBlock := m.Full == DefaultFullCharHalfBlock
 
@@ -372,13 +377,13 @@ func (m Model) barView(b *strings.Builder, percent float64, textWidth int) {
 		var style lipgloss.Style
 		var current float64
 		halfBlockPerc := 0.5 / float64(tw)
-		for i := range fw {
-			current = float64(i) / float64(tw)
+		for i := range fullCount {
+			current = float64(i*fullWidth) / float64(tw)
 			style = style.Foreground(m.colorFunc(percent, current))
 			if isHalfBlock {
 				style = style.Background(m.colorFunc(percent, min(current+halfBlockPerc, 1)))
 			}
-			b.WriteString(style.Render(string(m.Full)))
+			b.WriteString(style.Render(fullChar))
 		}
 	} else if len(m.blend) > 0 {
 		var blend []color.Color
@@ -389,39 +394,41 @@ func (m Model) barView(b *strings.Builder, percent float64, textWidth int) {
 		}
 
 		if m.scaleBlend {
-			blend = lipgloss.Blend1D(fw*multiplier, m.blend...)
+			blend = lipgloss.Blend1D(fullCount*multiplier, m.blend...)
 		} else {
-			blend = lipgloss.Blend1D(tw*multiplier, m.blend...)
+			blend = lipgloss.Blend1D((tw/fullWidth)*multiplier, m.blend...)
 		}
 
 		// Blend fill.
 		var blendIndex int
-		for i := range fw {
+		for i := range fullCount {
 			if !isHalfBlock {
 				b.WriteString(lipgloss.NewStyle().
 					Foreground(blend[i]).
-					Render(string(m.Full)))
+					Render(fullChar))
 				continue
 			}
 
 			b.WriteString(lipgloss.NewStyle().
 				Foreground(blend[blendIndex]).
 				Background(blend[blendIndex+1]).
-				Render(string(m.Full)))
+				Render(fullChar))
 			blendIndex += 2
 		}
 	} else {
 		// Solid fill.
 		b.WriteString(lipgloss.NewStyle().
 			Foreground(m.FullColor).
-			Render(strings.Repeat(string(m.Full), fw)))
+			Render(strings.Repeat(fullChar, fullCount)))
 	}
 
+	b.WriteString(strings.Repeat(" ", fw%fullWidth))
+
 	// Empty fill.
-	n := max(0, tw-fw)
 	b.WriteString(lipgloss.NewStyle().
 		Foreground(m.EmptyColor).
-		Render(strings.Repeat(string(m.Empty), n)))
+		Render(strings.Repeat(emptyChar, emptyCount)))
+	b.WriteString(strings.Repeat(" ", emptyCells%emptyWidth))
 }
 
 func (m Model) percentageView(percent float64) string {
