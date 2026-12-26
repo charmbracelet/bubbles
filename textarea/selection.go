@@ -65,6 +65,11 @@ func (m Model) PositionAt(x, y int) Position {
 		return Position{}
 	}
 
+	// View renders the viewport inside the active base style.
+	baseStyle := m.activeStyle().Base
+	x -= baseStyle.GetMarginLeft() + baseStyle.GetPaddingLeft() + baseStyle.GetBorderLeftSize()
+	y -= baseStyle.GetMarginTop() + baseStyle.GetPaddingTop() + baseStyle.GetBorderTopSize()
+
 	targetLine := y + m.viewport.YOffset()
 	if targetLine < 0 {
 		return Position{}

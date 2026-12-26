@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -67,6 +68,34 @@ func TestPositionAtAccountsForGutter(t *testing.T) {
 	}
 	if got := ta.PositionAt(0, 0); got != (Position{Row: 0, Col: 0}) {
 		t.Errorf("click in gutter = %+v, want row 0 col 0", got)
+	}
+}
+
+func TestSelectionAccountsForBaseFrame(t *testing.T) {
+	t.Parallel()
+
+	ta := newSelectionTextarea(t, "hello\nworld")
+	styles := ta.Styles()
+	styles.Focused.Base = lipgloss.NewStyle().
+		Margin(1, 0, 0, 2).
+		Border(lipgloss.NormalBorder()).
+		Padding(1, 0, 0, 1)
+	ta.SetStyles(styles)
+	ta.Prompt = "> "
+	ta.SetWidth(20)
+
+	// Drag across "ell" using the cells where the text was rendered.
+	before, _, ok := strings.Cut(ansi.Strip(ta.View()), "hello")
+	if !ok {
+		t.Fatal("expected hello in the rendered textarea")
+	}
+	x := lipgloss.Width(before[strings.LastIndexByte(before, '\n')+1:])
+	y := strings.Count(before, "\n")
+	ta.BeginSelection(x+1, y)
+	ta.ExtendSelection(x+4, y)
+	ta.EndSelection()
+	if got, want := ta.SelectedText(), "ell"; got != want {
+		t.Errorf("SelectedText() = %q, want %q", got, want)
 	}
 }
 
