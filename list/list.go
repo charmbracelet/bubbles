@@ -486,6 +486,7 @@ func (m *Model) RemoveItem(index int) {
 		}
 	}
 	m.updatePagination()
+	m.updateKeybindings()
 }
 
 // SetDelegate sets the item delegate.
