@@ -216,3 +216,22 @@ func TestTitleViewWithoutStatusMessageDoesNotTruncate(t *testing.T) {
 		t.Fatalf("expected title %q, got %q", list.Title, got)
 	}
 }
+
+func TestRemoveItemUpdatesKeybindings(t *testing.T) {
+	m := New([]Item{item("foo"), item("bar")}, itemDelegate{}, 10, 10)
+	m.SetHeight(4) // one item per page
+	m.SetItems(m.Items())
+	if !m.KeyMap.NextPage.Enabled() {
+		t.Fatal("expected paging to be enabled with two pages")
+	}
+
+	m.RemoveItem(1)
+	if m.KeyMap.NextPage.Enabled() {
+		t.Error("expected paging to be disabled with a single page")
+	}
+
+	m.RemoveItem(0)
+	if m.KeyMap.CursorDown.Enabled() || m.KeyMap.Filter.Enabled() {
+		t.Error("expected cursor and filter keys to be disabled on an empty list")
+	}
+}
