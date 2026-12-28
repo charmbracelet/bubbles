@@ -199,6 +199,9 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 			fallthrough
 		case key.Matches(msg, m.KeyMap.CloseFullHelp):
 			m.Help.ShowAll = !m.Help.ShowAll
+			// The help height changed, so make room for it.
+			m.SetSize(m.width, m.height)
+			m.updateViewport(0)
 		}
 	}
 
