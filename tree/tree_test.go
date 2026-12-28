@@ -7,6 +7,9 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/charmbracelet/x/exp/golden"
 
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+
 	"charm.land/bubbles/v2/key"
 )
 
@@ -142,5 +145,17 @@ func TestSetNodesPreservesSuppliedNode(t *testing.T) {
 	m.SetNodes(node)
 	if m.root != node {
 		t.Fatal("SetNodes replaced the supplied non-nil node")
+	}
+}
+
+func TestTreeHelpToggleKeepsHeight(t *testing.T) {
+	const height = 8
+	m := New(Root("root").Child("one", "two", "three", "four", "five", "six", "seven", "eight"), 80, height)
+
+	for _, state := range []string{"full", "short"} {
+		m, _ = m.Update(tea.KeyPressMsg{Code: '?', Text: "?"})
+		if got := lipgloss.Height(m.View()); got != height {
+			t.Errorf("%s help: view height = %d, want %d", state, got, height)
+		}
 	}
 }
