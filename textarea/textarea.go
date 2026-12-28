@@ -527,7 +527,7 @@ func (m *Model) SetValue(s string) {
 	m.Reset()
 	m.InsertString(s)
 	m.recalculateHeight()
-	m.repositionView()
+	m.refreshViewport()
 }
 
 // InsertString inserts a string at the cursor position.
@@ -1148,6 +1148,14 @@ func (m *Model) repositionView() {
 	}
 }
 
+// refreshViewport updates the viewport content to reflect the current width
+// and height before repositioning the view to the cursor. Viewport scrolling
+// clamps to the lines it holds, so stale content can stop it short.
+func (m *Model) refreshViewport() {
+	m.viewport.SetContent(m.view())
+	m.repositionView()
+}
+
 func (m Model) totalLineCount() int {
 	total := 0
 	for i := range m.value {
@@ -1257,6 +1265,7 @@ func (m *Model) SetWidth(w int) {
 	m.viewport.SetWidth(inputWidth - reservedOuter)
 	m.width = inputWidth - reservedOuter - reservedInner
 	m.recalculateHeight()
+	m.refreshViewport()
 }
 
 // SetPromptFunc supersedes the Prompt field and sets a dynamic prompt instead.
@@ -1285,7 +1294,7 @@ func (m *Model) SetHeight(h int) {
 		m.viewport.SetHeight(max(h, minHeight))
 	}
 
-	m.repositionView()
+	m.refreshViewport()
 }
 
 // Update is the Bubble Tea update loop.
