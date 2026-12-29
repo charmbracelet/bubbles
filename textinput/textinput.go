@@ -206,7 +206,18 @@ func (m Model) Width() int {
 
 // SetWidth sets the width of the text input.
 func (m *Model) SetWidth(w int) {
+	if m.width == w {
+		return
+	}
 	m.width = w
+
+	// Rebuild the window even when the cursor is still inside the old one.
+	// Fit the text before the cursor, then fill any remaining space after it.
+	m.offset, m.offsetRight = 0, 0
+	m.handleOverflow()
+	if m.offsetRight < len(m.value) {
+		m.offsetRight = m.visibleEnd()
+	}
 }
 
 // SetValue sets the value of the text input.
@@ -354,6 +365,18 @@ func (m *Model) insertRunesFromUserInput(v []rune) {
 	m.setValueInternal(value, inputErr)
 }
 
+// visibleEnd includes the extra column available for the cursor.
+func (m Model) visibleEnd() int {
+	width := 0
+	for i, r := range m.value[m.offset:] {
+		width += rw.RuneWidth(r)
+		if width > m.Width()+1 {
+			return m.offset + i
+		}
+	}
+	return len(m.value)
+}
+
 // If a max width is defined, perform some logic to treat the visible area
 // as a horizontally scrolling viewport.
 func (m *Model) handleOverflow() {
@@ -368,19 +391,7 @@ func (m *Model) handleOverflow() {
 
 	if m.pos < m.offset {
 		m.offset = m.pos
-
-		w := 0
-		i := 0
-		runes := m.value[m.offset:]
-
-		for i < len(runes) && w <= m.Width() {
-			w += rw.RuneWidth(runes[i])
-			if w <= m.Width()+1 {
-				i++
-			}
-		}
-
-		m.offsetRight = m.offset + i
+		m.offsetRight = m.visibleEnd()
 	} else if m.pos >= m.offsetRight {
 		m.offsetRight = m.pos
 
@@ -388,7 +399,7 @@ func (m *Model) handleOverflow() {
 		runes := m.value[:m.offsetRight]
 		i := len(runes) - 1
 
-		for i > 0 && w < m.Width() {
+		for i >= 0 && w < m.Width() {
 			w += rw.RuneWidth(runes[i])
 			if w <= m.Width() {
 				i--
