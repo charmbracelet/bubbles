@@ -1,6 +1,8 @@
 package viewport
 
 import (
+	"sort"
+
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
@@ -143,7 +145,15 @@ func makeHighlightRanges(
 	style lipgloss.Style,
 ) []lipgloss.Range {
 	result := []lipgloss.Range{}
-	for _, hi := range highlights {
+	// highlights are ordered and do not overlap, so their end lines never
+	// decrease, and only the ones ending at or after this line can match it.
+	start := sort.Search(len(highlights), func(i int) bool {
+		return highlights[i].lineEnd >= line
+	})
+	for _, hi := range highlights[start:] {
+		if hi.lineStart > line {
+			break
+		}
 		lihi, ok := hi.lines[line]
 		if !ok {
 			continue

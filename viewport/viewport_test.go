@@ -924,3 +924,58 @@ func TestScrollPercentWithFrame(t *testing.T) {
 		t.Errorf("9 lines at the top: expected ScrollPercent 0, got %v", got)
 	}
 }
+
+func TestMakeHighlightRangesMatchesEveryLine(t *testing.T) {
+	content := `alpha needle one
+two
+needle spans
+multiple lines
+needle
+alpha needle ends
+tail`
+
+	vp := New(WithWidth(40), WithHeight(3))
+	vp.SetContent(content)
+	vp.HighlightStyle = lipgloss.NewStyle().Reverse(true)
+	vp.SetHighlights(regexp.MustCompile("needle").FindAllStringIndex(vp.GetContent(), -1))
+	if len(vp.highlights) != 4 {
+		t.Fatalf("expected 4 highlights, got %d", len(vp.highlights))
+	}
+
+	for line := 0; line < 8; line++ {
+		want := []lipgloss.Range{}
+		for _, hi := range vp.highlights {
+			if lihi, ok := hi.lines[line]; ok && lihi != [2]int{} {
+				want = append(want, lipgloss.NewRange(lihi[0], lihi[1], vp.HighlightStyle))
+			}
+		}
+		got := makeHighlightRanges(vp.highlights, line, vp.HighlightStyle)
+		if !reflect.DeepEqual(want, got) {
+			t.Errorf("line %d:\nexpect: %+v\n   got: %+v", line, want, got)
+		}
+	}
+}
+
+func TestMakeHighlightRangesAcrossScroll(t *testing.T) {
+	lines := make([]string, 0, 50)
+	for i := 0; i < 50; i++ {
+		lines = append(lines, fmt.Sprintf("line %02d needle here", i))
+	}
+	content := strings.Join(lines, "\n")
+
+	vp := New(WithWidth(40), WithHeight(5))
+	vp.HighlightStyle = lipgloss.NewStyle().Reverse(true)
+	vp.SelectedHighlightStyle = lipgloss.NewStyle().Reverse(true)
+	vp.SetContent(content)
+	vp.SetHighlights(regexp.MustCompile("needle").FindAllStringIndex(vp.GetContent(), -1))
+
+	for _, offset := range []int{0, 10, 24, 45} {
+		vp.SetYOffset(offset)
+		plain := New(WithWidth(40), WithHeight(5))
+		plain.SetContent(content)
+		plain.SetYOffset(offset)
+		if got, want := vp.View(), plain.View(); got == want {
+			t.Errorf("offset %d: expected highlights to change the rendered view", offset)
+		}
+	}
+}
