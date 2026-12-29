@@ -314,6 +314,24 @@ func Test_CursorPositionWithScrolledValue(t *testing.T) {
 	}
 }
 
+func TestSetValueValidatesTruncatedValue(t *testing.T) {
+	m := New()
+	m.CharLimit = 2
+	var validated string
+	m.Validate = func(s string) error {
+		validated = s
+		return nil
+	}
+
+	m.SetValue("a界b")
+	if got := m.Value(); got != "a界" {
+		t.Fatalf("Value() = %q, want %q", got, "a界")
+	}
+	if validated != m.Value() {
+		t.Fatalf("Validate received %q, but Value() is %q", validated, m.Value())
+	}
+}
+
 func TestSetValueRefreshesSuggestions(t *testing.T) {
 	textinput := New()
 	textinput.ShowSuggestions = true

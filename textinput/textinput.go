@@ -214,21 +214,18 @@ func (m *Model) SetValue(s string) {
 	// Clean up any special characters in the input provided by the
 	// caller. This avoids bugs due to e.g. tab characters and whatnot.
 	runes := m.san().Sanitize([]rune(s))
-	err := m.validate(runes)
-	m.setValueInternal(runes, err)
+	m.setValueInternal(runes)
 	m.updateSuggestions()
 }
 
-func (m *Model) setValueInternal(runes []rune, err error) {
-	m.Err = err
+func (m *Model) setValueInternal(runes []rune) {
+	if m.CharLimit > 0 && len(runes) > m.CharLimit {
+		runes = runes[:m.CharLimit]
+	}
+	m.Err = m.validate(runes)
 
 	empty := len(m.value) == 0
-
-	if m.CharLimit > 0 && len(runes) > m.CharLimit {
-		m.value = runes[:m.CharLimit]
-	} else {
-		m.value = runes
-	}
+	m.value = runes
 	if (m.pos == 0 && empty) || m.pos > len(m.value) {
 		m.SetCursor(len(m.value))
 	}
@@ -350,8 +347,7 @@ func (m *Model) insertRunesFromUserInput(v []rune) {
 
 	// Put it all back together
 	value := append(head, tail...)
-	inputErr := m.validate(value)
-	m.setValueInternal(value, inputErr)
+	m.setValueInternal(value)
 }
 
 // If a max width is defined, perform some logic to treat the visible area
