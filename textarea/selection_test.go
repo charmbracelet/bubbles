@@ -1,9 +1,11 @@
 package textarea
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -279,5 +281,37 @@ func TestSelectionRange(t *testing.T) {
 	}
 	if end != (Position{Row: 0, Col: 5}) {
 		t.Errorf("end = %+v, want row 0 col 5", end)
+	}
+}
+
+func TestPastePreservesSelectionUntilTextArrives(t *testing.T) {
+	t.Parallel()
+	const original = "one\ntwo"
+	for _, tc := range []struct {
+		name string
+		msg  tea.Msg
+		want string
+	}{
+		{"clipboard error", pasteErrMsg{errors.New("clipboard unavailable")}, original},
+		{"empty clipboard", pasteMsg(""), original},
+		{"empty terminal paste", tea.PasteMsg{}, original},
+		{"clipboard text", pasteMsg("new"), "new"},
+		{"terminal text", tea.PasteMsg{Content: "new"}, "new"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ta := newSelectionTextarea(t, original)
+			ta.SelectAll()
+			if _, terminal := tc.msg.(tea.PasteMsg); !terminal {
+				var cmd tea.Cmd
+				ta, cmd = ta.Update(tea.KeyPressMsg{Code: 'v', Mod: tea.ModCtrl})
+				if cmd == nil || ta.SelectedText() != original {
+					t.Fatalf("selection while waiting for paste = %q", ta.SelectedText())
+				}
+			}
+			ta, _ = ta.Update(tc.msg)
+			if ta.Value() != tc.want || ta.HasSelection() != (tc.want == original) {
+				t.Fatalf("value = %q, selected = %q", ta.Value(), ta.SelectedText())
+			}
+		})
 	}
 }
