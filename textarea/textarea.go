@@ -1310,8 +1310,10 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 
 	switch msg := msg.(type) {
 	case tea.PasteMsg:
-		m.deleteSelection()
-		m.insertRunesFromUserInput([]rune(msg.Content))
+		if msg.Content != "" {
+			m.deleteSelection()
+			m.insertRunesFromUserInput([]rune(msg.Content))
+		}
 	case tea.KeyPressMsg:
 		switch {
 		case key.Matches(msg, m.KeyMap.DeleteAfterCursor):
@@ -1413,7 +1415,6 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 			m.ClearSelection()
 			m.wordRight()
 		case key.Matches(msg, m.KeyMap.Paste):
-			m.deleteSelection()
 			return m, Paste
 		case key.Matches(msg, m.KeyMap.CharacterBackward):
 			m.ClearSelection()
@@ -1485,8 +1486,10 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 		}
 
 	case pasteMsg:
-		m.deleteSelection()
-		m.insertRunesFromUserInput([]rune(msg))
+		if msg != "" {
+			m.deleteSelection()
+			m.insertRunesFromUserInput([]rune(msg))
+		}
 
 	case pasteErrMsg:
 		m.Err = msg
