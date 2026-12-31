@@ -448,7 +448,25 @@ func (m Model) headersView() string {
 		renderedCell := style.Render(ansi.Truncate(col.Title, col.Width, "…"))
 		s = append(s, m.styles.Header.Render(renderedCell))
 	}
-	return lipgloss.JoinHorizontal(lipgloss.Top, s...)
+	return clipLines(lipgloss.JoinHorizontal(lipgloss.Top, s...), m.viewport.Width())
+}
+
+func clipLines(s string, maxWidth int) string {
+	if maxWidth <= 0 || s == "" {
+		return s
+	}
+	lines := strings.Split(s, "\n")
+	changed := false
+	for i, line := range lines {
+		if ansi.StringWidth(line) > maxWidth {
+			lines[i] = ansi.Cut(line, 0, maxWidth)
+			changed = true
+		}
+	}
+	if !changed {
+		return s
+	}
+	return strings.Join(lines, "\n")
 }
 
 func (m *Model) renderRow(r int) string {

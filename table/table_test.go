@@ -1053,3 +1053,78 @@ func TestRenderRowDoesNotDiscardExtraData(t *testing.T) {
 		t.Fatal("rendering discarded extra cell data")
 	}
 }
+
+func TestWithWidthClipsHeaders(t *testing.T) {
+	t.Parallel()
+
+	cols := []Column{
+		{Title: "FirstColumn", Width: 10},
+		{Title: "SecondColumn", Width: 20},
+	}
+	rows := []Row{{"alpha", "beta"}}
+
+	t.Run("WithWidth clips header to match viewport width", func(t *testing.T) {
+		t.Parallel()
+		m := New(
+			WithColumns(cols),
+			WithRows(rows),
+			WithWidth(20),
+			WithHeight(4),
+		)
+
+		lines := strings.Split(m.View(), "\n")
+		if len(lines) < 2 {
+			t.Fatalf("expected at least 2 lines, got %d", len(lines))
+		}
+		for i, line := range lines {
+			if w := ansi.StringWidth(line); w != 20 {
+				t.Errorf("line %d width = %d, want 20 (%q)", i, w, ansi.Strip(line))
+			}
+		}
+	})
+
+	t.Run("SetWidth dynamically updates and clears header clipping", func(t *testing.T) {
+		t.Parallel()
+		m := New(
+			WithColumns(cols),
+			WithRows(rows),
+			WithWidth(20),
+			WithHeight(4),
+		)
+
+		m.SetWidth(15)
+		header := strings.Split(m.View(), "\n")[0]
+		if w := ansi.StringWidth(header); w != 15 {
+			t.Fatalf("after SetWidth(15), header width = %d, want 15 (%q)", w, ansi.Strip(header))
+		}
+
+		m.SetWidth(0)
+		fullHeader := ansi.Strip(m.headersView())
+		if w := ansi.StringWidth(fullHeader); w != 34 {
+			t.Fatalf("after SetWidth(0), header width = %d, want 34 (%q)", w, fullHeader)
+		}
+	})
+
+	t.Run("bordered multiline headers are clipped line by line", func(t *testing.T) {
+		t.Parallel()
+		s := DefaultStyles()
+		s.Header = s.Header.BorderStyle(lipgloss.NormalBorder())
+		m := New(
+			WithColumns(cols),
+			WithRows(rows),
+			WithStyles(s),
+			WithWidth(20),
+			WithHeight(6),
+		)
+
+		headerLines := strings.Split(m.headersView(), "\n")
+		if len(headerLines) < 2 {
+			t.Fatalf("expected multiline bordered header, got %d lines", len(headerLines))
+		}
+		for i, line := range headerLines {
+			if w := ansi.StringWidth(line); w > 20 {
+				t.Errorf("header line %d width = %d, want <= 20 (%q)", i, w, ansi.Strip(line))
+			}
+		}
+	})
+}
