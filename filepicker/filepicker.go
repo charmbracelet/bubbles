@@ -52,7 +52,8 @@ type errorMsg struct {
 	err error
 }
 
-type readDirMsg struct {
+// ReadDirMsg reports a successful directory read. Parent models can forward it to the file picker in Update.
+type ReadDirMsg struct {
 	id      int
 	entries []os.DirEntry
 }
@@ -209,7 +210,7 @@ func (m Model) readDir(path string, showHidden bool) tea.Cmd {
 		})
 
 		if showHidden {
-			return readDirMsg{id: m.id, entries: dirEntries}
+			return ReadDirMsg{id: m.id, entries: dirEntries}
 		}
 
 		var sanitizedDirEntries []os.DirEntry
@@ -220,7 +221,7 @@ func (m Model) readDir(path string, showHidden bool) tea.Cmd {
 			}
 			sanitizedDirEntries = append(sanitizedDirEntries, dirEntry)
 		}
-		return readDirMsg{id: m.id, entries: sanitizedDirEntries}
+		return ReadDirMsg{id: m.id, entries: sanitizedDirEntries}
 	}
 }
 
@@ -255,7 +256,7 @@ func (m Model) Init() tea.Cmd {
 // Update handles user interactions within the file picker model.
 func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 	switch msg := msg.(type) {
-	case readDirMsg:
+	case ReadDirMsg:
 		if msg.id != m.id {
 			break
 		}
