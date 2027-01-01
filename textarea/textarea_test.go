@@ -248,6 +248,75 @@ func TestSetValueViewportReposition(t *testing.T) {
 	}
 }
 
+func TestSetHeightAfterNarrowingWidthScrollsToCursor(t *testing.T) {
+	ta := New()
+	ta.Prompt = ""
+	ta.ShowLineNumbers = false
+	ta.SetWidth(40)
+	ta.SetHeight(3)
+	ta.SetValue("one two three four five six seven eight nine ten eleven twelve " +
+		"thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty")
+	_ = ta.View()
+
+	ta.SetWidth(12)
+	ta.SetHeight(3)
+
+	got := stripString(ta.View())
+	want := "eighteen\nnineteen\ntwenty"
+	if got != want {
+		t.Fatalf("expected the first SetHeight to scroll to the cursor:\nwant:\n%s\ngot:\n%s", want, got)
+	}
+}
+
+func TestRepeatedSetHeightAfterNarrowingWidthIsNoOp(t *testing.T) {
+	ta := New()
+	ta.Prompt = ""
+	ta.ShowLineNumbers = false
+	ta.SetWidth(40)
+	ta.SetHeight(3)
+	ta.SetValue("one two three four five six seven eight nine ten eleven twelve " +
+		"thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty")
+	_ = ta.View()
+
+	ta.SetWidth(12)
+	ta.SetHeight(3)
+	first := stripString(ta.View())
+	firstOffset := ta.ScrollYOffset()
+
+	ta.SetHeight(3)
+	second := stripString(ta.View())
+	if second != first {
+		t.Fatalf("second SetHeight at the same size changed the view:\nfirst:\n%s\nsecond:\n%s", first, second)
+	}
+	if got := ta.ScrollYOffset(); got != firstOffset {
+		t.Fatalf("second SetHeight at the same size changed scroll offset: got %d, want %d", got, firstOffset)
+	}
+}
+
+func TestSetWidthAloneScrollsToCursor(t *testing.T) {
+	ta := New()
+	ta.Prompt = ""
+	ta.ShowLineNumbers = false
+	ta.SetValue("one two three four five six seven eight nine ten eleven twelve " +
+		"thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty")
+	_ = ta.View()
+
+	ta.SetWidth(12)
+
+	// SetWidth should reposition immediately, without waiting for Update or
+	// View, and without any SetHeight call.
+	cursorLine := ta.cursorLineNumber()
+	if offset := ta.ScrollYOffset(); cursorLine < offset || cursorLine >= offset+ta.Height() {
+		t.Fatalf("cursor line %d outside viewport [%d, %d) after SetWidth", cursorLine, offset, offset+ta.Height())
+	}
+
+	got := stripString(ta.View())
+	want := "fifteen\nsixteen\nseventeen\neighteen\nnineteen\ntwenty"
+	if got != want {
+		t.Fatalf("expected SetWidth alone to show the cursor line:\nwant:\n%s\ngot:\n%s", want, got)
+	}
+}
+
 func TestInsertString(t *testing.T) {
 	textarea := newTextArea()
 
