@@ -446,37 +446,9 @@ func (m *Model) deleteWordBackward() {
 		return
 	}
 
-	// Linter note: it's critical that we acquire the initial cursor position
-	// here prior to altering it via SetCursor() below. As such, moving this
-	// call into the corresponding if clause does not apply here.
 	oldPos := m.pos
-
-	m.characterLeft()
-	for unicode.IsSpace(m.value[m.pos]) {
-		if m.pos <= 0 {
-			break
-		}
-		// ignore series of whitespace before cursor
-		m.characterLeft()
-	}
-
-	for m.pos > 0 {
-		if !unicode.IsSpace(m.value[m.pos]) {
-			m.characterLeft()
-		} else {
-			if m.pos > 0 {
-				// keep the previous space
-				m.characterRight()
-			}
-			break
-		}
-	}
-
-	if oldPos > len(m.value) {
-		m.value = m.value[:m.pos]
-	} else {
-		m.value = append(m.value[:m.pos], m.value[oldPos:]...)
-	}
+	m.wordBackward()
+	m.value = append(m.value[:m.pos], m.value[oldPos:]...)
 	m.Err = m.validate(m.value)
 }
 
@@ -494,17 +466,8 @@ func (m *Model) deleteWordForward() {
 	}
 
 	oldPos := m.pos
-	end := oldPos
-	for end < len(m.value) && unicode.IsSpace(m.value[end]) {
-		// Ignore whitespace when deletion starts on whitespace.
-		_, end = grapheme.At(m.value, end)
-	}
-
-	for end < len(m.value) && !unicode.IsSpace(m.value[end]) {
-		_, end = grapheme.At(m.value, end)
-	}
-
-	m.value = append(m.value[:oldPos], m.value[end:]...)
+	m.wordForward()
+	m.value = append(m.value[:oldPos], m.value[m.pos:]...)
 	m.Err = m.validate(m.value)
 
 	m.SetCursor(oldPos)
@@ -522,23 +485,14 @@ func (m *Model) wordBackward() {
 		return
 	}
 
-	for m.pos > 0 {
-		prev := m.pos
-		m.characterLeft()
-		if !unicode.IsSpace(m.value[m.pos]) {
-			m.SetCursor(prev)
-			break
-		}
+	start := m.pos
+	for start > 0 && unicode.IsSpace(m.value[start-1]) {
+		start--
 	}
-
-	for m.pos > 0 {
-		prev := m.pos
-		m.characterLeft()
-		if unicode.IsSpace(m.value[m.pos]) {
-			m.SetCursor(prev)
-			break
-		}
+	for start > 0 && !unicode.IsSpace(m.value[start-1]) {
+		start--
 	}
+	m.SetCursor(start)
 }
 
 // wordForward moves the cursor one word to the right. If the input is masked,
@@ -553,13 +507,15 @@ func (m *Model) wordForward() {
 		return
 	}
 
-	for m.pos < len(m.value) && unicode.IsSpace(m.value[m.pos]) {
-		m.characterRight()
+	end := m.pos
+	for end < len(m.value) && unicode.IsSpace(m.value[end]) {
+		end++
 	}
-
-	for m.pos < len(m.value) && !unicode.IsSpace(m.value[m.pos]) {
-		m.characterRight()
+	for end < len(m.value) && !unicode.IsSpace(m.value[end]) {
+		end++
 	}
+	_, end = grapheme.At(m.value, end-1)
+	m.SetCursor(end)
 }
 
 func (m Model) echoTransform(v string) string {

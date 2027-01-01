@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"charm.land/bubbles/v2/internal/grapheme"
 	tea "charm.land/bubbletea/v2"
 )
 
@@ -24,7 +25,7 @@ func TestVerticalCursorSnapsToGraphemeStart(t *testing.T) {
 	m.CursorUp()
 	m.SetCursorColumn(1)
 	m.CursorDown()
-	if start, _ := graphemeAt(m.value[m.row], m.col); start != m.col {
+	if start, _ := grapheme.At(m.value[m.row], m.col); start != m.col {
 		t.Fatalf("vertical cursor split cluster at %d", m.col)
 	}
 }
@@ -51,7 +52,7 @@ func TestWordOperationsAdvanceOverGraphemes(t *testing.T) {
 			if m.col == 0 {
 				t.Fatal("wordRight made no progress")
 			}
-			if start, _ := graphemeAt(m.value[m.row], m.col); start != m.col {
+			if start, _ := grapheme.At(m.value[m.row], m.col); start != m.col {
 				t.Fatalf("wordRight split cluster at %d", m.col)
 			}
 			m.CursorStart()
@@ -143,7 +144,7 @@ func TestWrapKeepsGraphemesWhole(t *testing.T) {
 		runes := []rune(value)
 		offset := 0
 		for _, line := range wrap(runes, 10) {
-			if start, _ := graphemeAt(runes, offset); start != offset {
+			if start, _ := grapheme.At(runes, offset); start != offset {
 				t.Errorf("wrap split a grapheme of %q at rune %d", value, offset)
 			}
 			offset += len(line)

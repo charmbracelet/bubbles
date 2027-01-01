@@ -124,3 +124,13 @@ func TestGraphemeNavigationKeepsASCIIStepsAndHandlesEmojiAndWords(t *testing.T) 
 		t.Fatalf("deleteWordForward on Thai word = %q; want %q", got, want)
 	}
 }
+
+func TestDeleteWordBackwardKeepsLeadingSpace(t *testing.T) {
+	m := New()
+	m.Focus()
+	m.SetValue(" foo")
+	m.deleteWordBackward()
+	if got := m.Value(); got != " " {
+		t.Fatalf("deleting the word in %q left %q; want %q", " foo", got, " ")
+	}
+}

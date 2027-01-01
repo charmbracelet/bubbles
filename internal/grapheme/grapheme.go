@@ -3,7 +3,6 @@ package grapheme
 
 import (
 	"unicode"
-	"unicode/utf8"
 
 	"github.com/rivo/uniseg"
 )
@@ -11,30 +10,35 @@ import (
 // At returns the rune range [start, end) of the grapheme cluster containing the rune at col.
 // Keeping public cursor positions as rune offsets preserves existing APIs while letting
 // editing and navigation avoid stopping inside a user-perceived character.
-func At(runes []rune, col int) (int, int) {
+func At(runes []rune, col int) (start, end int) {
 	if col < 0 || col >= len(runes) {
 		return col, col
 	}
 
-	text := string(runes)
-	byteCol := 0
-	for _, r := range runes[:col] {
-		byteCol += utf8.RuneLen(r)
+	// Two ASCII characters are never joined, so segment from the last such pair
+	// instead of the start of the text.
+	from := col
+	for from > 0 && !bothASCII(runes[from-1], runes[from]) {
+		from--
+	}
+	to := col + 1
+	for to < len(runes) && !bothASCII(runes[to-1], runes[to]) {
+		to++
 	}
 
-	runeOffset := 0
-	graphemes := uniseg.NewGraphemes(text)
-	for graphemes.Next() {
-		_, end := graphemes.Positions()
-		cluster := graphemes.Str()
-		clusterRunes := utf8.RuneCountInString(cluster)
-		if byteCol < end {
-			return runeOffset, runeOffset + clusterRunes
+	end = from
+	for g := uniseg.NewGraphemes(string(runes[from:to])); g.Next(); {
+		start, end = end, end+len(g.Runes())
+		if col < end {
+			return start, end
 		}
-		runeOffset += clusterRunes
 	}
-
 	return col, col + 1
+}
+
+// bothASCII reports whether a and b are printable ASCII.
+func bothASCII(a, b rune) bool {
+	return min(a, b) >= ' ' && max(a, b) <= '~'
 }
 
 // DeletesWhole reports whether Backspace should remove the grapheme as a unit.
