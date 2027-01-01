@@ -13,6 +13,7 @@ import (
 	"unicode"
 
 	"charm.land/bubbles/v2/cursor"
+	"charm.land/bubbles/v2/internal/grapheme"
 	"charm.land/bubbles/v2/internal/memoization"
 	"charm.land/bubbles/v2/internal/runeutil"
 	"charm.land/bubbles/v2/key"
@@ -751,12 +752,12 @@ func (m *Model) setCursorLineRelative(delta int) {
 		if m.row >= len(m.value) || m.col >= len(m.value[m.row]) || offset >= nli.CharWidth-1 {
 			break
 		}
-		_, end := graphemeAt(m.value[m.row], m.col)
+		_, end := grapheme.At(m.value[m.row], m.col)
 		offset += uniseg.StringWidth(string(m.value[m.row][m.col:end]))
 		m.col = end
 	}
 	if m.col < len(m.value[m.row]) {
-		m.col, _ = graphemeAt(m.value[m.row], m.col)
+		m.col, _ = grapheme.At(m.value[m.row], m.col)
 	}
 	m.repositionView()
 }
@@ -777,7 +778,7 @@ func (m *Model) CursorUp() {
 func (m *Model) SetCursorColumn(col int) {
 	m.col = clamp(col, 0, len(m.value[m.row]))
 	if m.col < len(m.value[m.row]) {
-		m.col, _ = graphemeAt(m.value[m.row], m.col)
+		m.col, _ = grapheme.At(m.value[m.row], m.col)
 	}
 	// Any time that we move the cursor horizontally we need to reset the last
 	// offset so that the horizontal position when navigating is adjusted.
@@ -908,8 +909,8 @@ func (m *Model) transposeLeft() {
 		return
 	}
 	line := m.value[m.row]
-	prev, _ := graphemeAt(line, m.col-1)
-	_, end := graphemeAt(line, m.col)
+	prev, _ := grapheme.At(line, m.col-1)
+	_, end := grapheme.At(line, m.col)
 	copy(line[prev:end], append(slices.Clone(line[m.col:end]), line[prev:m.col]...))
 	m.SetCursorColumn(end)
 }
@@ -987,7 +988,7 @@ func (m *Model) deleteWordRight() {
 // characterRight moves the cursor one character to the right.
 func (m *Model) characterRight() {
 	if m.col < len(m.value[m.row]) {
-		_, end := graphemeAt(m.value[m.row], m.col)
+		_, end := grapheme.At(m.value[m.row], m.col)
 		m.SetCursorColumn(end)
 	} else {
 		if m.row < len(m.value)-1 {
@@ -1009,7 +1010,7 @@ func (m *Model) characterLeft(insideLine bool) {
 		}
 	}
 	if m.col > 0 {
-		start, _ := graphemeAt(m.value[m.row], m.col-1)
+		start, _ := grapheme.At(m.value[m.row], m.col-1)
 		m.SetCursorColumn(start)
 	}
 }
@@ -1350,7 +1351,7 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 				// Backspace removes one code point so combining marks can be
 				// corrected without erasing their base consonant.
 				start := m.col - 1
-				if s, _ := graphemeAt(m.value[m.row], start); deletesWhole(m.value[m.row][s:m.col]) {
+				if s, _ := grapheme.At(m.value[m.row], start); grapheme.DeletesWhole(m.value[m.row][s:m.col]) {
 					start = s
 				}
 				m.value[m.row] = append(m.value[m.row][:start], m.value[m.row][m.col:]...)
@@ -1362,7 +1363,7 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 				break
 			}
 			if len(m.value[m.row]) > 0 && m.col < len(m.value[m.row]) {
-				_, end := graphemeAt(m.value[m.row], m.col)
+				_, end := grapheme.At(m.value[m.row], m.col)
 				m.value[m.row] = slices.Delete(m.value[m.row], m.col, end)
 			}
 			if m.col >= len(m.value[m.row]) {
@@ -1601,7 +1602,7 @@ func (m *Model) view() string {
 					m.virtualCursor.SetChar(" ")
 					s.WriteString(m.virtualCursor.View())
 				} else {
-					_, end := graphemeAt(wrappedLine, lineInfo.ColumnOffset)
+					_, end := grapheme.At(wrappedLine, lineInfo.ColumnOffset)
 					m.virtualCursor.SetChar(string(wrappedLine[lineInfo.ColumnOffset:end]))
 					s.WriteString(style.Render(m.virtualCursor.View()))
 					s.WriteString(style.Render(string(wrappedLine[end:])))
