@@ -924,3 +924,65 @@ func TestScrollPercentWithFrame(t *testing.T) {
 		t.Errorf("9 lines at the top: expected ScrollPercent 0, got %v", got)
 	}
 }
+
+func TestSoftWrapWideCharacters(t *testing.T) {
+	t.Parallel()
+
+	m := New(WithWidth(3), WithHeight(1))
+	m.SoftWrap = true
+	m.SetContent("ab界cd")
+
+	want := []string{"ab ", "界c", "d  "}
+	if got := m.TotalLineCount(); got != len(want) {
+		t.Errorf("TotalLineCount() = %d, want %d", got, len(want))
+	}
+	for i, row := range want {
+		if got := m.View(); got != row {
+			t.Errorf("row %d: View() = %q, want %q", i, got, row)
+		}
+		m.ScrollDown(1)
+	}
+}
+
+func TestSoftWrapWideCharactersWithGutter(t *testing.T) {
+	t.Parallel()
+
+	m := New(WithWidth(4), WithHeight(2))
+	m.SoftWrap = true
+	m.LeftGutterFunc = func(ctx GutterContext) string {
+		if ctx.Soft {
+			return "+"
+		}
+		return ">"
+	}
+	m.SetContent("\x1b[31mab🧑‍💻cd\x1b[0m\nend")
+
+	m.GotoBottom()
+	if got, want := m.View(), "+\x1b[31md\x1b[0m  \n>end"; got != want {
+		t.Errorf("View() at bottom = %q, want %q", got, want)
+	}
+	m.ScrollUp(1)
+	if got, want := m.View(), "+\x1b[31m🧑‍💻c\x1b[0m\n+\x1b[31md\x1b[0m  "; got != want {
+		t.Errorf("View() after scrolling up = %q, want %q", got, want)
+	}
+}
+
+func TestSoftWrapNarrowerThanCharacter(t *testing.T) {
+	t.Parallel()
+
+	m := New(WithWidth(1), WithHeight(2))
+	m.SoftWrap = true
+	m.StyleLineFunc = func(int) lipgloss.Style { return lipgloss.NewStyle().Bold(true) }
+	m.SetContent("界\nX")
+	if got, want := ansi.Strip(m.View()), " \nX"; got != want {
+		t.Errorf("View() = %q, want %q", got, want)
+	}
+
+	m.StyleLineFunc = nil
+	m.SetHeight(1)
+	m.SetContent("ab\x1b[31m界\x1b[0m")
+	m.GotoBottom()
+	if got, want := ansi.Strip(m.View()), " "; got != want {
+		t.Errorf("View() at bottom = %q, want %q", got, want)
+	}
+}

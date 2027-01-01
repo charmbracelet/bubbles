@@ -2,7 +2,7 @@ package viewport
 
 import (
 	"cmp"
-	"math"
+	"iter"
 	"slices"
 	"strings"
 
@@ -274,11 +274,12 @@ func (m Model) calculateLine(yoffset int) (total, ridx, voffset int) {
 		return total, ridx, 0
 	}
 
-	maxWidth := float64(m.maxWidth())
-	var lineHeight int
-
+	maxWidth := m.maxWidth()
 	for i, line := range m.lines {
-		lineHeight = max(1, int(math.Ceil(float64(ansi.StringWidth(line))/maxWidth)))
+		lineHeight := 0
+		for range wrapRanges(line, maxWidth) {
+			lineHeight++
+		}
 
 		if yoffset >= total && yoffset < total+lineHeight {
 			ridx = i
@@ -400,45 +401,57 @@ func (m Model) highlightLines(lines []string, offset int) []string {
 	return lines
 }
 
+// wrapRanges yields the cell range of each visual row, including empty lines.
+// A wide grapheme that doesn't fit leaves unused cells at the end of the row.
+func wrapRanges(line string, width int) iter.Seq2[int, int] {
+	return func(yield func(int, int) bool) {
+		var start, end int
+		var state byte
+		for width > 0 && len(line) > 0 {
+			_, w, n, next := ansi.DecodeSequence(line, state, nil)
+			line, state = line[n:], next
+			if w == 0 {
+				continue
+			}
+			if end > start && end-start+w > width {
+				if !yield(start, end) {
+					return
+				}
+				start = end
+			}
+			end += w
+		}
+		yield(start, end)
+	}
+}
+
 func (m Model) softWrap(lines []string, maxWidth, maxHeight, total, ridx, voffset int) []string {
 	wrappedLines := make([]string, 0, maxHeight)
-
-	var idx, lineWidth int
-	var truncatedLine string
-
 	for i, line := range lines {
-		// If the line is less than or equal to the max width, it can be added
-		// as is.
-		lineWidth = ansi.StringWidth(line)
-
-		if lineWidth <= maxWidth {
+		for start, end := range wrapRanges(line, maxWidth) {
+			if voffset > 0 {
+				voffset--
+				continue
+			}
+			row := line
+			if end > start {
+				// Clip a grapheme wider than the viewport to one row.
+				row = ansi.Cut(line, start, min(end, start+maxWidth))
+			}
 			if m.LeftGutterFunc != nil {
-				line = m.LeftGutterFunc(GutterContext{
+				row = m.LeftGutterFunc(GutterContext{
 					Index:      i + ridx,
 					TotalLines: total,
-					Soft:       false,
-				}) + line
+					Soft:       start > 0,
+				}) + row
 			}
-			wrappedLines = append(wrappedLines, line)
-			continue
-		}
-
-		idx = 0
-		for lineWidth > idx {
-			truncatedLine = ansi.Cut(line, idx, maxWidth+idx)
-			if m.LeftGutterFunc != nil {
-				truncatedLine = m.LeftGutterFunc(GutterContext{
-					Index:      i + ridx,
-					TotalLines: total,
-					Soft:       idx > 0,
-				}) + truncatedLine
+			wrappedLines = append(wrappedLines, row)
+			if len(wrappedLines) == maxHeight {
+				return wrappedLines
 			}
-			wrappedLines = append(wrappedLines, truncatedLine)
-			idx += maxWidth
 		}
 	}
-
-	return wrappedLines[voffset:min(voffset+maxHeight, len(wrappedLines))]
+	return wrappedLines
 }
 
 // setupGutter sets up the left gutter using [Model.LeftGutterFunc].
