@@ -206,6 +206,95 @@ func TestFilterMatchedIndexesAreRunePositions(t *testing.T) {
 	}
 }
 
+func TestOutOfOrderFilterMatchesDoNotReplaceNewerMatches(t *testing.T) {
+	items := []Item{item("apple"), item("apricot"), item("banana"), item("cherry")}
+	l := New(items, itemDelegate{}, 30, 20)
+
+	l, _ = l.Update(tea.KeyPressMsg{Code: '/', Text: "/"})
+	l, cmdA := l.Update(tea.KeyPressMsg{Code: 'a', Text: "a"})
+	l, cmdAP := l.Update(tea.KeyPressMsg{Code: 'p', Text: "p"})
+
+	if got := l.FilterValue(); got != "ap" {
+		t.Fatalf("filter text = %q, want %q", got, "ap")
+	}
+
+	msgA, ok := findFilterMatchesMsg(cmdA)
+	if !ok {
+		t.Fatal("filter command for \"a\" did not produce a FilterMatchesMsg")
+	}
+	msgAP, ok := findFilterMatchesMsg(cmdAP)
+	if !ok {
+		t.Fatal("filter command for \"ap\" did not produce a FilterMatchesMsg")
+	}
+
+	// Bubble Tea runs commands concurrently, so the reply for the older filter
+	// text can arrive after the newer one.
+	l, _ = l.Update(msgAP)
+	l, _ = l.Update(msgA)
+
+	wantItems := []Item{item("apple"), item("apricot")}
+	if got := l.VisibleItems(); !slices.Equal(got, wantItems) {
+		t.Fatalf("filter %q visible items = %v, want %v", l.FilterValue(), got, wantItems)
+	}
+	if got, want := l.SelectedItem(), Item(item("apple")); got != want {
+		t.Fatalf("filter %q selected item = %v, want %v", l.FilterValue(), got, want)
+	}
+}
+
+func TestFilterMatchesWithSameTextAreIgnoredAfterItemChange(t *testing.T) {
+	items := []Item{item("apple"), item("apricot"), item("banana"), item("cherry")}
+	l := New(items, itemDelegate{}, 30, 20)
+
+	l, _ = l.Update(tea.KeyPressMsg{Code: '/', Text: "/"})
+	l, cmdA := l.Update(tea.KeyPressMsg{Code: 'a', Text: "a"})
+
+	msgA, ok := findFilterMatchesMsg(cmdA)
+	if !ok {
+		t.Fatal("filter command for \"a\" did not produce a FilterMatchesMsg")
+	}
+
+	// Changing the items starts a new filtering request for the same filter
+	// text. The older reply still has the same text but must not overwrite the
+	// matches computed from the updated items.
+	cmdInsert := l.InsertItem(len(items), item("avocado"))
+	msgInsert, ok := findFilterMatchesMsg(cmdInsert)
+	if !ok {
+		t.Fatal("filter command after InsertItem did not produce a FilterMatchesMsg")
+	}
+
+	l, _ = l.Update(msgInsert)
+	wantItems := l.VisibleItems()
+	if !slices.Contains(wantItems, Item(item("avocado"))) {
+		t.Fatalf("filter %q visible items = %v, want item %q", l.FilterValue(), wantItems, "avocado")
+	}
+
+	l, _ = l.Update(msgA)
+
+	if got := l.VisibleItems(); !slices.Equal(got, wantItems) {
+		t.Fatalf("filter %q visible items = %v, want %v", l.FilterValue(), got, wantItems)
+	}
+	if got, want := l.SelectedItem(), wantItems[0]; got != want {
+		t.Fatalf("filter %q selected item = %v, want %v", l.FilterValue(), got, want)
+	}
+}
+
+func findFilterMatchesMsg(cmd tea.Cmd) (FilterMatchesMsg, bool) {
+	if cmd == nil {
+		return FilterMatchesMsg{}, false
+	}
+	switch msg := cmd().(type) {
+	case FilterMatchesMsg:
+		return msg, true
+	case tea.BatchMsg:
+		for _, c := range msg {
+			if fmm, ok := findFilterMatchesMsg(c); ok {
+				return fmm, true
+			}
+		}
+	}
+	return FilterMatchesMsg{}, false
+}
+
 func TestTitleViewWithoutStatusMessageDoesNotTruncate(t *testing.T) {
 	list := New(nil, itemDelegate{}, 20, 10)
 	list.Title = "List Title ABCDEFG"
