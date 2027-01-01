@@ -3,7 +3,6 @@
 package textarea
 
 import (
-	"crypto/sha256"
 	"fmt"
 	"image/color"
 	"slices"
@@ -270,8 +269,24 @@ type line struct {
 
 // Hash returns a hash of the line.
 func (w line) Hash() string {
-	v := fmt.Sprintf("%s:%d", string(w.runes), w.width)
-	return fmt.Sprintf("%x", sha256.Sum256([]byte(v)))
+	// FNV-1a over the rune values and width. This avoids allocating a string
+	// for the whole line and hashing it with SHA-256 on every cache lookup,
+	// which made re-wrapping a long draft O(len) per lookup.
+	h := uint64(14695981039346656037)
+	for _, r := range w.runes {
+		h ^= uint64(r)
+		h *= 1099511628211
+	}
+	h ^= uint64(w.width)
+	h *= 1099511628211
+	h ^= uint64(len(w.runes))
+	h *= 1099511628211
+	var buf [16]byte
+	for i := range buf {
+		buf[i] = "0123456789abcdef"[h&0xf]
+		h >>= 4
+	}
+	return string(buf[:])
 }
 
 // Model is the Bubble Tea model for this text area element.
@@ -669,6 +684,17 @@ func (m *Model) Length() int {
 	}
 	// We add len(m.value) to include the newline characters.
 	return l + len(m.value) - 1
+}
+
+// isEmptyValue reports whether the textarea has no content without joining the
+// lines into a string.
+func (m *Model) isEmptyValue() bool {
+	for _, row := range m.value {
+		if len(row) > 0 {
+			return false
+		}
+	}
+	return true
 }
 
 // LineCount returns the number of lines that are currently in the text input.
@@ -1498,9 +1524,10 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 
 	m.recalculateHeight()
 
-	// Make sure we set the content of the viewport before updating it.
-	view := m.view()
-	m.viewport.SetContent(view)
+	// Keep the viewport's line count in sync so repositionView and scroll
+	// clamping see the new content height, without rendering the full view
+	// here. View refreshes the actual content when it renders.
+	m.syncViewportLines()
 	vp, cmd := m.viewport.Update(msg)
 	m.viewport = &vp
 	cmds = append(cmds, cmd)
@@ -1524,7 +1551,7 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 }
 
 func (m *Model) view() string {
-	if len(m.Value()) == 0 && m.row == 0 && m.col == 0 && m.Placeholder != "" {
+	if m.isEmptyValue() && m.row == 0 && m.col == 0 && m.Placeholder != "" {
 		return m.placeholderView()
 	}
 	m.virtualCursor.TextStyle = m.activeStyle().computedCursorLine()
@@ -1575,7 +1602,7 @@ func (m *Model) view() string {
 				widestLineNumber = lnw
 			}
 
-			strwidth := uniseg.StringWidth(string(wrappedLine))
+			strwidth := runesWidth(wrappedLine)
 			padding := m.width - strwidth
 			// If the trailing space causes the line to be wider than the
 			// width, we should not draw it to the screen since it will result
@@ -2066,54 +2093,119 @@ func Paste() tea.Msg {
 	return pasteMsg(str)
 }
 
+// syncViewportLines updates the viewport's content line count to match the
+// rendered view (wrapped lines, padded to at least the textarea height) using
+// blank placeholder lines. View() supplies the real rendered content before
+// display; Update only needs the count so offset clamping and scrolling stay
+// correct.
+func (m *Model) syncViewportLines() {
+	n := max(m.totalVisualLines(), m.height)
+	lines := make([]string, n)
+	if n == 1 {
+		lines[0] = " "
+	}
+	m.viewport.SetContentLines(lines)
+}
+
+// runesWidth returns the display width of runes, using a fast path for
+// printable ASCII where every rune has width 1.
+func runesWidth(runes []rune) int {
+	for _, r := range runes {
+		if r < 0x20 || r > 0x7e {
+			return uniseg.StringWidth(string(runes))
+		}
+	}
+	return len(runes)
+}
+
 func wrap(runes []rune, width int) [][]rune {
 	var (
 		lines  = [][]rune{{}}
 		word   = []rune{}
 		row    int
 		spaces int
+		lineW  int // display width of lines[row]
+		wordW  int // display width of word
 	)
 
 	// Word wrap by grapheme so a line never breaks inside a character.
-	for g := uniseg.NewGraphemes(string(runes)); g.Next(); {
-		if r := g.Runes(); len(r) == 1 && unicode.IsSpace(r[0]) {
+	// Widths are accumulated as graphemes are scanned instead of recomputing
+	// uniseg.StringWidth on the growing rune slices on every iteration.
+	var (
+		grapheme func(yield func(r []rune, width int))
+	)
+	// Fast path: in a printable ASCII line every rune is its own grapheme of
+	// width 1, so skip uniseg grapheme segmentation entirely.
+	ascii := true
+	for _, r := range runes {
+		if r < 0x20 || r > 0x7e {
+			ascii = false
+			break
+		}
+	}
+	if ascii {
+		var one [1]rune
+		grapheme = func(yield func([]rune, int)) {
+			for _, r := range runes {
+				one[0] = r
+				yield(one[:], 1)
+			}
+		}
+	} else {
+		grapheme = func(yield func([]rune, int)) {
+			for g := uniseg.NewGraphemes(string(runes)); g.Next(); {
+				yield(g.Runes(), g.Width())
+			}
+		}
+	}
+
+	grapheme(func(r []rune, w int) {
+		if len(r) == 1 && unicode.IsSpace(r[0]) {
 			spaces++
 		} else {
 			word = append(word, r...)
+			wordW += w
 		}
 
 		if spaces > 0 { //nolint:nestif
-			if uniseg.StringWidth(string(lines[row]))+uniseg.StringWidth(string(word))+spaces > width {
+			if lineW+wordW+spaces > width {
 				row++
 				lines = append(lines, []rune{})
 				lines[row] = append(lines[row], word...)
 				lines[row] = append(lines[row], repeatSpaces(spaces)...)
+				lineW = wordW + spaces
 				spaces = 0
 				word = nil
+				wordW = 0
 			} else {
 				lines[row] = append(lines[row], word...)
 				lines[row] = append(lines[row], repeatSpaces(spaces)...)
+				lineW += wordW + spaces
 				spaces = 0
 				word = nil
+				wordW = 0
 			}
 		} else {
 			// If the last character is a double-width rune, then we may not be able to add it to this line
 			// as it might cause us to go past the width.
-			lastCharLen := g.Width()
-			if uniseg.StringWidth(string(word))+lastCharLen > width {
+			lastCharLen := w
+			if wordW+lastCharLen > width {
 				// If the current line has any content, let's move to the next
 				// line because the current word fills up the entire line.
 				if len(lines[row]) > 0 {
 					row++
 					lines = append(lines, []rune{})
+					lineW = 0
 				}
 				lines[row] = append(lines[row], word...)
+				lineW += wordW
 				word = nil
+				wordW = 0
 			}
 		}
-	}
+	})
 
-	lineWidth := uniseg.StringWidth(string(lines[row])) + uniseg.StringWidth(string(word)) + spaces
+	lineWidth := lineW + wordW + spaces
 	if lineWidth > width {
 		lines = append(lines, []rune{})
 		lines[row+1] = append(lines[row+1], word...)
