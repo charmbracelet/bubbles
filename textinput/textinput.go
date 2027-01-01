@@ -15,8 +15,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/atotto/clipboard"
-	"github.com/charmbracelet/x/ansi"
-	rw "github.com/mattn/go-runewidth"
 	"github.com/rivo/uniseg"
 )
 
@@ -376,7 +374,7 @@ func (m *Model) insertRunesFromUserInput(v []rune) {
 // If a max width is defined, perform some logic to treat the visible area
 // as a horizontally scrolling viewport.
 func (m *Model) handleOverflow() {
-	if m.Width() <= 0 || uniseg.StringWidth(string(m.value)) <= m.Width() {
+	if m.Width() <= 0 || lipgloss.Width(string(m.value)) <= m.Width() {
 		m.offset = 0
 		m.offsetRight = len(m.value)
 		return
@@ -385,37 +383,49 @@ func (m *Model) handleOverflow() {
 	// Correct right offset if we've deleted characters
 	m.offsetRight = min(m.offsetRight, len(m.value))
 
-	if m.pos < m.offset {
-		m.offset = m.pos
-
-		w := 0
-		i := 0
-		runes := m.value[m.offset:]
-
-		for i < len(runes) && w <= m.Width() {
-			w += rw.RuneWidth(runes[i])
-			if w <= m.Width()+1 {
-				i++
-			}
-		}
-
-		m.offsetRight = m.offset + i
-	} else if m.pos >= m.offsetRight {
-		m.offsetRight = m.pos
-
-		w := 0
-		runes := m.value[:m.offsetRight]
-		i := len(runes) - 1
-
-		for i > 0 && w < m.Width() {
-			w += rw.RuneWidth(runes[i])
-			if w <= m.Width() {
-				i--
-			}
-		}
-
-		m.offset = m.offsetRight - (len(runes) - 1 - i)
+	if m.pos >= m.offset && m.pos < m.offsetRight {
+		return
 	}
+
+	// Scroll by whole characters, which can be made of several runes.
+	var ends, widths []int
+	first := 0 // the character under the cursor
+	for g, end := uniseg.NewGraphemes(string(m.value)), 0; g.Next(); {
+		end += len(g.Runes())
+		if end <= m.pos {
+			first++
+		}
+		ends, widths = append(ends, end), append(widths, lipgloss.Width(g.Str()))
+	}
+	startOf := func(i int) int {
+		if i == 0 {
+			return 0
+		}
+		return ends[i-1]
+	}
+
+	if m.pos < m.offset {
+		last := first
+		for w := 0; last < len(ends); last++ {
+			if w += widths[last]; w > m.Width()+1 {
+				break
+			}
+		}
+		m.offset, m.offsetRight = startOf(first), startOf(last)
+		return
+	}
+
+	last := first
+	if startOf(last) < m.pos {
+		last++ // the cursor is inside it
+	}
+	first = last
+	for w := 0; first > 0; first-- {
+		if w += widths[first-1]; w > m.Width() {
+			break
+		}
+	}
+	m.offset, m.offsetRight = startOf(first), startOf(last)
 }
 
 // deleteBeforeCursor deletes all text before the cursor.
@@ -521,7 +531,7 @@ func (m *Model) wordForward() {
 func (m Model) echoTransform(v string) string {
 	switch m.EchoMode {
 	case EchoPassword:
-		return strings.Repeat(string(m.EchoCharacter), uniseg.StringWidth(v))
+		return strings.Repeat(string(m.EchoCharacter), lipgloss.Width(v))
 	case EchoNone:
 		return ""
 	case EchoNormal:
@@ -652,9 +662,10 @@ func (m Model) View() string {
 
 	value := m.value[m.offset:m.offsetRight]
 	pos := max(0, m.pos-m.offset)
-	v := styleText(m.echoTransform(string(value[:pos])))
+	charStart, charEnd := grapheme.At(value, pos)
+	v := styleText(m.echoTransform(string(value[:charStart])))
 
-	valWidth := uniseg.StringWidth(string(value))
+	valWidth := lipgloss.Width(string(value))
 
 	// The cursor sits on top of a character while pos < len(value), so it does
 	// not add a column. At the end of the input it is appended after the text
@@ -666,10 +677,10 @@ func (m Model) View() string {
 
 	var completion string
 	if pos < len(value) { //nolint:nestif
-		char := m.echoTransform(string(value[pos]))
+		char := m.echoTransform(string(value[charStart:charEnd]))
 		m.virtualCursor.SetChar(char)
-		v += m.virtualCursor.View()                            // cursor and text under it
-		v += styleText(m.echoTransform(string(value[pos+1:]))) // text after cursor
+		v += m.virtualCursor.View()                              // cursor and text under it
+		v += styleText(m.echoTransform(string(value[charEnd:]))) // text after cursor
 		completion = m.completionView(0, max(0, m.Width()+1-valWidth))
 	} else {
 		if m.focus && m.canAcceptSuggestion() {
@@ -696,7 +707,7 @@ func (m Model) View() string {
 	// the background color. The suggested completion, when rendered, already
 	// consumes some of the width, so it is subtracted from the padding.
 	if m.Width() > 0 && valWidth <= m.Width() {
-		padding := max(0, m.Width()+1-valWidth-cursorExtra-ansi.StringWidth(completion))
+		padding := max(0, m.Width()+1-valWidth-cursorExtra-lipgloss.Width(completion))
 		v += styleText(strings.Repeat(" ", padding))
 	}
 
@@ -785,7 +796,7 @@ func (m Model) completionView(offset, maxWidth int) string {
 	tail := string(sraw[len(value)+offset:])
 	// Keep the suggestion within the input width so the rendered line doesn't
 	// overflow the space given to the text input.
-	tail = ansi.Truncate(tail, maxWidth, "")
+	tail = lipgloss.WidthMethod().Truncate(tail, maxWidth, "")
 	return m.activeStyle().Suggestion.Inline(true).Render(tail)
 }
 
@@ -902,7 +913,7 @@ func (m Model) Cursor() *tea.Cursor {
 	// using the rune index, which is wrong for double-width characters.
 	end := max(m.offset, m.pos)
 	xOffset := promptWidth +
-		uniseg.StringWidth(string(m.value[m.offset:end]))
+		lipgloss.Width(string(m.value[m.offset:end]))
 	if m.width > 0 {
 		xOffset = min(xOffset, m.width+promptWidth)
 	}

@@ -8,7 +8,6 @@ import (
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
-	"github.com/charmbracelet/x/ansi"
 )
 
 // DefaultItemStyles defines styling for a default list item.
@@ -162,14 +161,14 @@ func (d DefaultDelegate) Render(w io.Writer, m Model, index int, item Item) {
 
 	// Prevent text from exceeding list width
 	textwidth := m.width - s.NormalTitle.GetPaddingLeft() - s.NormalTitle.GetPaddingRight()
-	title = ansi.Truncate(title, textwidth, ellipsis)
+	title = lipgloss.WidthMethod().Truncate(title, textwidth, ellipsis)
 	if d.ShowDescription {
 		var lines []string
 		for i, line := range strings.Split(desc, "\n") {
 			if i >= d.height-1 {
 				break
 			}
-			lines = append(lines, ansi.Truncate(line, textwidth, ellipsis))
+			lines = append(lines, lipgloss.WidthMethod().Truncate(line, textwidth, ellipsis))
 		}
 		desc = strings.Join(lines, "\n")
 	}

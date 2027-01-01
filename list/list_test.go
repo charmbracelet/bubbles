@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -136,7 +137,7 @@ func TestRemoveItemWithFilter(t *testing.T) {
 func TestSetFilterState(t *testing.T) {
 	tc := []Item{item("foo"), item("bar"), item("baz")}
 
-	list := New(tc, itemDelegate{}, 10, 10)
+	list := New(tc, itemDelegate{}, 80, 10)
 	list.SetFilterText("ba")
 
 	list.SetFilterState(Unfiltered)
@@ -214,6 +215,16 @@ func TestTitleViewWithoutStatusMessageDoesNotTruncate(t *testing.T) {
 
 	if got := ansi.Strip(list.titleView()); got != list.Title {
 		t.Fatalf("expected title %q, got %q", list.Title, got)
+	}
+}
+
+func TestHelpFitsListWidth(t *testing.T) {
+	const width = 26
+	l := New([]Item{item("foo"), item("bar")}, itemDelegate{}, width, 10)
+	for line := range strings.SplitSeq(l.View(), "\n") {
+		if got := lipgloss.Width(line); got > width {
+			t.Errorf("line is %d cells wide, want at most %d: %q", got, width, line)
+		}
 	}
 }
 

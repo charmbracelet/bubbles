@@ -2,7 +2,6 @@ package viewport
 
 import (
 	"charm.land/lipgloss/v2"
-	"github.com/charmbracelet/x/ansi"
 )
 
 // parseMatches converts the given matches into highlight ranges.
@@ -38,7 +37,7 @@ func parseMatches(
 			return "", 0, 0, false
 		}
 		var newState byte
-		seq, width, n, newState = ansi.DecodeSequence(rem, state, nil)
+		seq, width, n, newState = lipgloss.WidthMethod().DecodeSequenceInString(rem, state, nil)
 		state = newState
 		rem = rem[n:]
 		return seq, width, n, true
