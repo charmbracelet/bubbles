@@ -251,6 +251,7 @@ func (m *Model) SetContentLines(lines []string) {
 	}
 
 	m.longestLineWidth = maxLineWidth(m.lines)
+	m.SetXOffset(m.XOffset())
 	m.ClearHighlights()
 
 	if m.YOffset() > m.maxYOffset() {
