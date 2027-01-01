@@ -111,6 +111,7 @@ func New(opts ...Option) Model {
 	m := Model{
 		Spinner: Line,
 		id:      nextID(),
+		tag:     1,
 	}
 
 	for _, opt := range opts {
