@@ -79,6 +79,28 @@ func TestTreeMultiLineNodes(t *testing.T) {
 	}
 }
 
+func TestTreeResize(t *testing.T) {
+	t.Run("shrinking keeps the selected node visible", func(t *testing.T) {
+		m := New(Root("root").Child("one", "two", "three"), 40, 8)
+		m.SetShowHelp(false)
+		m.GoToBottom()
+		m.SetHeight(2)
+
+		if got := ansi.Strip(m.View()); !strings.Contains(got, "three") || !strings.Contains(got, "→") {
+			t.Fatalf("expected the cursor and selected node after shrinking:\n%s", got)
+		}
+	})
+
+	t.Run("widening unwraps the label", func(t *testing.T) {
+		m := New(Root("root").Child("long-filename.txt"), 12, 8)
+		m.SetWidth(40)
+
+		if got := ansi.Strip(m.View()); !strings.Contains(got, "long-filename.txt") {
+			t.Fatalf("expected the full label on one line after widening:\n%s", got)
+		}
+	})
+}
+
 func TestTreeAdditionalHelp(t *testing.T) {
 	m := New(Root("~/charm").
 		Child(
