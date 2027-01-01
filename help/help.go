@@ -243,7 +243,7 @@ func (m Model) shouldAddItem(totalWidth, width int) (tail string, ok bool) {
 
 	// The item does not fit. End with an ellipsis if there's room for one.
 	tail = " " + m.Styles.Ellipsis.Inline(true).Render(m.Ellipsis)
-	if totalWidth+lipgloss.Width(tail) < m.width {
+	if totalWidth+lipgloss.Width(tail) <= m.width {
 		return tail, false
 	}
 	return "", false
