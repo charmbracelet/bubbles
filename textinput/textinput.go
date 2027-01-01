@@ -9,6 +9,7 @@ import (
 	"unicode"
 
 	"charm.land/bubbles/v2/cursor"
+	"charm.land/bubbles/v2/internal/grapheme"
 	"charm.land/bubbles/v2/internal/runeutil"
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
@@ -247,9 +248,27 @@ func (m Model) Position() int {
 
 // SetCursor moves the cursor to the given position. If the position is
 // out of bounds the cursor will be moved to the start or end accordingly.
+// A position inside a grapheme cluster is snapped to its start.
 func (m *Model) SetCursor(pos int) {
 	m.pos = clamp(pos, 0, len(m.value))
+	if m.pos < len(m.value) {
+		m.pos, _ = grapheme.At(m.value, m.pos)
+	}
 	m.handleOverflow()
+}
+
+func (m *Model) characterLeft() {
+	if m.pos > 0 {
+		start, _ := grapheme.At(m.value, m.pos-1)
+		m.SetCursor(start)
+	}
+}
+
+func (m *Model) characterRight() {
+	if m.pos < len(m.value) {
+		_, end := grapheme.At(m.value, m.pos)
+		m.SetCursor(end)
+	}
 }
 
 // CursorStart moves the cursor to the start of the input field.
@@ -427,37 +446,9 @@ func (m *Model) deleteWordBackward() {
 		return
 	}
 
-	// Linter note: it's critical that we acquire the initial cursor position
-	// here prior to altering it via SetCursor() below. As such, moving this
-	// call into the corresponding if clause does not apply here.
 	oldPos := m.pos
-
-	m.SetCursor(m.pos - 1)
-	for unicode.IsSpace(m.value[m.pos]) {
-		if m.pos <= 0 {
-			break
-		}
-		// ignore series of whitespace before cursor
-		m.SetCursor(m.pos - 1)
-	}
-
-	for m.pos > 0 {
-		if !unicode.IsSpace(m.value[m.pos]) {
-			m.SetCursor(m.pos - 1)
-		} else {
-			if m.pos > 0 {
-				// keep the previous space
-				m.SetCursor(m.pos + 1)
-			}
-			break
-		}
-	}
-
-	if oldPos > len(m.value) {
-		m.value = m.value[:m.pos]
-	} else {
-		m.value = append(m.value[:m.pos], m.value[oldPos:]...)
-	}
+	m.wordBackward()
+	m.value = append(m.value[:m.pos], m.value[oldPos:]...)
 	m.Err = m.validate(m.value)
 }
 
@@ -475,17 +466,8 @@ func (m *Model) deleteWordForward() {
 	}
 
 	oldPos := m.pos
-	end := oldPos
-	for end < len(m.value) && unicode.IsSpace(m.value[end]) {
-		// Ignore whitespace when deletion starts on whitespace.
-		end++
-	}
-
-	for end < len(m.value) && !unicode.IsSpace(m.value[end]) {
-		end++
-	}
-
-	m.value = append(m.value[:oldPos], m.value[end:]...)
+	m.wordForward()
+	m.value = append(m.value[:oldPos], m.value[m.pos:]...)
 	m.Err = m.validate(m.value)
 
 	m.SetCursor(oldPos)
@@ -503,24 +485,14 @@ func (m *Model) wordBackward() {
 		return
 	}
 
-	i := m.pos - 1
-	for i >= 0 {
-		if unicode.IsSpace(m.value[i]) {
-			m.SetCursor(m.pos - 1)
-			i--
-		} else {
-			break
-		}
+	start := m.pos
+	for start > 0 && unicode.IsSpace(m.value[start-1]) {
+		start--
 	}
-
-	for i >= 0 {
-		if !unicode.IsSpace(m.value[i]) {
-			m.SetCursor(m.pos - 1)
-			i--
-		} else {
-			break
-		}
+	for start > 0 && !unicode.IsSpace(m.value[start-1]) {
+		start--
 	}
+	m.SetCursor(start)
 }
 
 // wordForward moves the cursor one word to the right. If the input is masked,
@@ -535,24 +507,15 @@ func (m *Model) wordForward() {
 		return
 	}
 
-	i := m.pos
-	for i < len(m.value) {
-		if unicode.IsSpace(m.value[i]) {
-			m.SetCursor(m.pos + 1)
-			i++
-		} else {
-			break
-		}
+	end := m.pos
+	for end < len(m.value) && unicode.IsSpace(m.value[end]) {
+		end++
 	}
-
-	for i < len(m.value) {
-		if !unicode.IsSpace(m.value[i]) {
-			m.SetCursor(m.pos + 1)
-			i++
-		} else {
-			break
-		}
+	for end < len(m.value) && !unicode.IsSpace(m.value[end]) {
+		end++
 	}
+	_, end = grapheme.At(m.value, end-1)
+	m.SetCursor(end)
 }
 
 func (m Model) echoTransform(v string) string {
@@ -595,29 +558,32 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 		case key.Matches(msg, m.KeyMap.DeleteCharacterBackward):
 			m.Err = nil
 			if len(m.value) > 0 {
-				m.value = append(m.value[:max(0, m.pos-1)], m.value[m.pos:]...)
-				m.Err = m.validate(m.value)
 				if m.pos > 0 {
-					m.SetCursor(m.pos - 1)
+					// Backspace removes one code point for combining scripts (e.g. Thai)
+					// and removes ZWJ/variation emoji clusters as a single unit.
+					start := m.pos - 1
+					if s, _ := grapheme.At(m.value, start); grapheme.DeletesWhole(m.value[s:m.pos]) {
+						start = s
+					}
+					m.value = append(m.value[:start], m.value[m.pos:]...)
+					m.SetCursor(start)
 				}
+				m.Err = m.validate(m.value)
 			}
 		case key.Matches(msg, m.KeyMap.WordBackward):
 			m.wordBackward()
 		case key.Matches(msg, m.KeyMap.CharacterBackward):
-			if m.pos > 0 {
-				m.SetCursor(m.pos - 1)
-			}
+			m.characterLeft()
 		case key.Matches(msg, m.KeyMap.WordForward):
 			m.wordForward()
 		case key.Matches(msg, m.KeyMap.CharacterForward):
-			if m.pos < len(m.value) {
-				m.SetCursor(m.pos + 1)
-			}
+			m.characterRight()
 		case key.Matches(msg, m.KeyMap.LineStart):
 			m.CursorStart()
 		case key.Matches(msg, m.KeyMap.DeleteCharacterForward):
 			if len(m.value) > 0 && m.pos < len(m.value) {
-				m.value = slices.Delete(m.value, m.pos, m.pos+1)
+				_, end := grapheme.At(m.value, m.pos)
+				m.value = slices.Delete(m.value, m.pos, end)
 				m.Err = m.validate(m.value)
 			}
 		case key.Matches(msg, m.KeyMap.LineEnd):
