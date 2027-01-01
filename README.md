@@ -10,6 +10,10 @@
 Primitives for [Bubble Tea](https://github.com/charmbracelet/bubbletea)
 applications. These components are used in production in [Crush][crush], and [many other applications][otherstuff].
 
+```bash
+go get charm.land/bubbles/v2@latest
+```
+
 > [!TIP]
 >
 > Upgrading from v1? Check out the [upgrade guide](./UPGRADE_GUIDE_V2.md), or
