@@ -12,7 +12,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/harmonica"
-	"github.com/charmbracelet/x/ansi"
 )
 
 // ColorFunc is a function that can be used to dynamically fill the progress
@@ -336,7 +335,7 @@ func (m Model) ViewAs(percent float64) string {
 	percent = clampPercent(percent)
 	b := strings.Builder{}
 	percentView := m.percentageView(percent)
-	m.barView(&b, percent, ansi.StringWidth(percentView))
+	m.barView(&b, percent, lipgloss.Width(percentView))
 	b.WriteString(percentView)
 	return b.String()
 }

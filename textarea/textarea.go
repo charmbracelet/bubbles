@@ -264,13 +264,14 @@ func (s StyleState) computedSelection() lipgloss.Style {
 // line is the input to the text wrapping function. This is stored in a struct
 // so that it can be hashed and memoized.
 type line struct {
-	runes []rune
-	width int
+	runes  []rune
+	width  int
+	method ansi.Method
 }
 
 // Hash returns a hash of the line.
 func (w line) Hash() string {
-	v := fmt.Sprintf("%s:%d", string(w.runes), w.width)
+	v := fmt.Sprintf("%s:%d:%d", string(w.runes), w.width, w.method)
 	return fmt.Sprintf("%x", sha256.Sum256([]byte(v)))
 }
 
@@ -753,7 +754,7 @@ func (m *Model) setCursorLineRelative(delta int) {
 			break
 		}
 		_, end := grapheme.At(m.value[m.row], m.col)
-		offset += uniseg.StringWidth(string(m.value[m.row][m.col:end]))
+		offset += lipgloss.Width(string(m.value[m.row][m.col:end]))
 		m.col = end
 	}
 	if m.col < len(m.value[m.row]) {
@@ -1109,19 +1110,19 @@ func (m Model) LineInfo() LineInfo {
 				RowOffset:    i + 1,
 				StartColumn:  m.col,
 				Width:        len(grid[i+1]),
-				CharWidth:    uniseg.StringWidth(string(line)),
+				CharWidth:    lipgloss.Width(string(line)),
 			}
 		}
 
 		if counter+len(line) >= m.col {
 			return LineInfo{
-				CharOffset:   uniseg.StringWidth(string(line[:max(0, m.col-counter)])),
+				CharOffset:   lipgloss.Width(string(line[:max(0, m.col-counter)])),
 				ColumnOffset: m.col - counter,
 				Height:       len(grid),
 				RowOffset:    i,
 				StartColumn:  counter,
 				Width:        len(line),
-				CharWidth:    uniseg.StringWidth(string(line)),
+				CharWidth:    lipgloss.Width(string(line)),
 			}
 		}
 
@@ -1220,7 +1221,7 @@ func (m *Model) SetWidth(w int) {
 	if m.promptFunc == nil {
 		// XXX: Do we even need this or can we calculate the prompt width
 		// at render time?
-		m.promptWidth = uniseg.StringWidth(m.Prompt)
+		m.promptWidth = lipgloss.Width(m.Prompt)
 	}
 
 	// Add base style borders and padding to reserved outer width.
@@ -1570,12 +1571,12 @@ func (m *Model) view() string {
 			}
 
 			// Note the widest line number for padding purposes later.
-			lnw := uniseg.StringWidth(ln)
+			lnw := lipgloss.Width(ln)
 			if lnw > widestLineNumber {
 				widestLineNumber = lnw
 			}
 
-			strwidth := uniseg.StringWidth(string(wrappedLine))
+			strwidth := lipgloss.Width(string(wrappedLine))
 			padding := m.width - strwidth
 			// If the trailing space causes the line to be wider than the
 			// width, we should not draw it to the screen since it will result
@@ -1625,7 +1626,7 @@ func (m *Model) view() string {
 
 		// Write end of buffer content
 		leftGutter := string(m.EndOfBufferCharacter)
-		rightGapWidth := m.Width() - uniseg.StringWidth(leftGutter) + widestLineNumber
+		rightGapWidth := m.Width() - lipgloss.Width(leftGutter) + widestLineNumber
 		rightGap := strings.Repeat(" ", max(0, rightGapWidth))
 		s.WriteString(styles.computedEndOfBuffer().Render(leftGutter + rightGap))
 		s.WriteRune('\n')
@@ -1704,9 +1705,9 @@ func (m Model) placeholderView() string {
 		styles = m.activeStyle()
 	)
 	// word wrap lines
-	pwordwrap := ansi.Wordwrap(p, m.width, "")
+	pwordwrap := lipgloss.WidthMethod().Wordwrap(p, m.width, "")
 	// hard wrap lines (handles lines that could not be word wrapped)
-	pwrap := ansi.Hardwrap(pwordwrap, m.width, true)
+	pwrap := lipgloss.WidthMethod().Hardwrap(pwordwrap, m.width, true)
 	// split string by new lines
 	plines := strings.Split(strings.TrimSpace(pwrap), "\n")
 
@@ -1761,7 +1762,7 @@ func (m Model) placeholderView() string {
 			// current line placeholder text
 			if len(plines) > i {
 				placeholderLine := plines[i]
-				gap := strings.Repeat(" ", max(0, m.width-uniseg.StringWidth(plines[i])))
+				gap := strings.Repeat(" ", max(0, m.width-lipgloss.Width(plines[i])))
 				s.WriteString(lineStyle.Render(placeholderLine + gap))
 			}
 		default:
@@ -1904,7 +1905,7 @@ func (m *Model) updateKeyboardSelection() {
 }
 
 func (m Model) memoizedWrap(runes []rune, width int) [][]rune {
-	input := line{runes: runes, width: width}
+	input := line{runes: runes, width: width, method: lipgloss.WidthMethod()}
 	if v, ok := m.cache.Get(input); ok {
 		return v
 	}
@@ -2074,16 +2075,29 @@ func wrap(runes []rune, width int) [][]rune {
 		spaces int
 	)
 
+	// breakWord ends the line in the middle of a word that is too long for it.
+	breakWord := func() {
+		if len(lines[row]) > 0 {
+			row++
+			lines = append(lines, []rune{})
+		}
+		lines[row] = append(lines[row], word...)
+		word = nil
+	}
+
 	// Word wrap by grapheme so a line never breaks inside a character.
 	for g := uniseg.NewGraphemes(string(runes)); g.Next(); {
 		if r := g.Runes(); len(r) == 1 && unicode.IsSpace(r[0]) {
 			spaces++
 		} else {
+			if len(word) > 0 && lipgloss.Width(string(word))+lipgloss.Width(g.Str()) > width {
+				breakWord()
+			}
 			word = append(word, r...)
 		}
 
-		if spaces > 0 { //nolint:nestif
-			if uniseg.StringWidth(string(lines[row]))+uniseg.StringWidth(string(word))+spaces > width {
+		if spaces > 0 {
+			if lipgloss.Width(string(lines[row]))+lipgloss.Width(string(word))+spaces > width {
 				row++
 				lines = append(lines, []rune{})
 				lines[row] = append(lines[row], word...)
@@ -2099,21 +2113,14 @@ func wrap(runes []rune, width int) [][]rune {
 		} else {
 			// If the last character is a double-width rune, then we may not be able to add it to this line
 			// as it might cause us to go past the width.
-			lastCharLen := g.Width()
-			if uniseg.StringWidth(string(word))+lastCharLen > width {
-				// If the current line has any content, let's move to the next
-				// line because the current word fills up the entire line.
-				if len(lines[row]) > 0 {
-					row++
-					lines = append(lines, []rune{})
-				}
-				lines[row] = append(lines[row], word...)
-				word = nil
+			lastCharLen := lipgloss.Width(g.Str())
+			if lipgloss.Width(string(word))+lastCharLen > width {
+				breakWord()
 			}
 		}
 	}
 
-	lineWidth := uniseg.StringWidth(string(lines[row])) + uniseg.StringWidth(string(word)) + spaces
+	lineWidth := lipgloss.Width(string(lines[row])) + lipgloss.Width(string(word)) + spaces
 	if lineWidth > width {
 		lines = append(lines, []rune{})
 		lines[row+1] = append(lines[row+1], word...)

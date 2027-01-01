@@ -13,7 +13,6 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
-	"github.com/charmbracelet/x/ansi"
 	"github.com/sahilm/fuzzy"
 
 	"charm.land/bubbles/v2/help"
@@ -1153,7 +1152,7 @@ func (m Model) titleView() string {
 		}
 		if m.filterState != Filtering {
 			titleWidth := m.width - spinnerWidth - titleBarStyle.GetHorizontalFrameSize()
-			view = ansi.Truncate(view, titleWidth, ellipsis)
+			view = lipgloss.WidthMethod().Truncate(view, titleWidth, ellipsis)
 		}
 	}
 
@@ -1204,7 +1203,7 @@ func (m Model) statusView() string {
 
 		if filtered {
 			f := strings.TrimSpace(m.FilterInput.Value())
-			f = ansi.Truncate(f, 10, "…") //nolint:mnd
+			f = lipgloss.WidthMethod().Truncate(f, 10, "…") //nolint:mnd
 			status += fmt.Sprintf("“%s” ", f)
 		}
 
@@ -1229,7 +1228,7 @@ func (m Model) paginationView() string {
 
 	// If the dot pagination is wider than the width of the window
 	// use the arabic paginator.
-	if ansi.StringWidth(s) > m.width {
+	if lipgloss.Width(s) > m.width {
 		m.Paginator.Type = paginator.Arabic
 		s = m.Styles.ArabicPagination.Render(m.Paginator.View())
 	}
@@ -1283,7 +1282,11 @@ func (m Model) populatedView() string {
 }
 
 func (m Model) helpView() string {
-	return m.Styles.HelpStyle.Render(m.Help.View(m))
+	h := m.Help
+	if m.width > 0 {
+		h.SetWidth(max(1, m.width-m.Styles.HelpStyle.GetHorizontalFrameSize()))
+	}
+	return m.Styles.HelpStyle.Render(h.View(m))
 }
 
 func (m Model) spinnerView() string {

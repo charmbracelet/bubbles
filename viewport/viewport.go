@@ -97,6 +97,7 @@ type Model struct {
 	initialized      bool
 	lines            []string
 	longestLineWidth int
+	widthMethod      ansi.Method // what longestLineWidth was measured with
 
 	// HighlightStyle highlights the ranges set with [SetHighligths].
 	HighlightStyle lipgloss.Style
@@ -231,7 +232,7 @@ func (m *Model) SetContentLines(lines []string) {
 	// if there's no content, set content to actual nil instead of one empty
 	// line.
 	m.lines = lines
-	if len(m.lines) == 1 && ansi.StringWidth(m.lines[0]) == 0 {
+	if len(m.lines) == 1 && lipgloss.Width(m.lines[0]) == 0 {
 		m.lines = nil
 	} else {
 		// iterate in reverse, so we can safely modify the slice.
@@ -250,12 +251,18 @@ func (m *Model) SetContentLines(lines []string) {
 		}
 	}
 
-	m.longestLineWidth = maxLineWidth(m.lines)
+	m.measure()
 	m.ClearHighlights()
 
 	if m.YOffset() > m.maxYOffset() {
 		m.GotoBottom()
 	}
+}
+
+// measure finds the longest line.
+func (m *Model) measure() {
+	m.widthMethod = lipgloss.WidthMethod()
+	m.longestLineWidth = maxLineWidth(m.lines)
 }
 
 // GetContent returns the entire content as a single string.
@@ -278,7 +285,7 @@ func (m Model) calculateLine(yoffset int) (total, ridx, voffset int) {
 	var lineHeight int
 
 	for i, line := range m.lines {
-		lineHeight = max(1, int(math.Ceil(float64(ansi.StringWidth(line))/maxWidth)))
+		lineHeight = max(1, int(math.Ceil(float64(lipgloss.Width(line))/maxWidth)))
 
 		if yoffset >= total && yoffset < total+lineHeight {
 			ridx = i
@@ -313,7 +320,7 @@ func (m Model) maxXOffset() int {
 func (m Model) maxWidth() int {
 	var gutterSize int
 	if m.LeftGutterFunc != nil {
-		gutterSize = ansi.StringWidth(m.LeftGutterFunc(GutterContext{}))
+		gutterSize = lipgloss.Width(m.LeftGutterFunc(GutterContext{}))
 	}
 	return max(0, m.Width()-m.Style.GetHorizontalFrameSize()-gutterSize)
 }
@@ -356,7 +363,7 @@ func (m Model) visibleLines() (lines []string) {
 
 	// Cut the lines to the viewport width.
 	for i := range lines {
-		lines[i] = ansi.Cut(lines[i], m.xOffset, m.xOffset+maxWidth)
+		lines[i] = lipgloss.WidthMethod().Cut(lines[i], m.xOffset, m.xOffset+maxWidth)
 	}
 	return m.setupGutter(lines, total, ridx)
 }
@@ -409,7 +416,7 @@ func (m Model) softWrap(lines []string, maxWidth, maxHeight, total, ridx, voffse
 	for i, line := range lines {
 		// If the line is less than or equal to the max width, it can be added
 		// as is.
-		lineWidth = ansi.StringWidth(line)
+		lineWidth = lipgloss.Width(line)
 
 		if lineWidth <= maxWidth {
 			if m.LeftGutterFunc != nil {
@@ -425,7 +432,7 @@ func (m Model) softWrap(lines []string, maxWidth, maxHeight, total, ridx, voffse
 
 		idx = 0
 		for lineWidth > idx {
-			truncatedLine = ansi.Cut(line, idx, maxWidth+idx)
+			truncatedLine = lipgloss.WidthMethod().Cut(line, idx, maxWidth+idx)
 			if m.LeftGutterFunc != nil {
 				truncatedLine = m.LeftGutterFunc(GutterContext{
 					Index:      i + ridx,
@@ -651,6 +658,11 @@ func (m Model) findNearestMatch() int {
 
 // Update handles standard message-based viewport updates.
 func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
+	if m.widthMethod != lipgloss.WidthMethod() {
+		// The terminal told how it measures text after the content was set.
+		m.measure()
+	}
+
 	m = m.updateAsModel(msg)
 	return m, nil
 }
@@ -756,7 +768,7 @@ func clamp[T cmp.Ordered](v, low, high T) T {
 func maxLineWidth(lines []string) int {
 	result := 0
 	for _, line := range lines {
-		result = max(result, ansi.StringWidth(line))
+		result = max(result, lipgloss.Width(line))
 	}
 	return result
 }

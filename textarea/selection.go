@@ -4,6 +4,7 @@ import (
 	"strconv"
 	"strings"
 
+	"charm.land/lipgloss/v2"
 	"github.com/rivo/uniseg"
 )
 
@@ -43,10 +44,11 @@ func runeIndexForColumn(runes []rune, col int) int {
 	}
 	w, i := 0, 0
 	for g := uniseg.NewGraphemes(string(runes)); g.Next(); {
-		if w+g.Width() > col {
+		gw := lipgloss.Width(g.Str())
+		if w+gw > col {
 			return i
 		}
-		w += g.Width()
+		w += gw
 		i += len(g.Runes())
 	}
 	return len(runes)
