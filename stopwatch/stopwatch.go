@@ -67,6 +67,7 @@ type Model struct {
 func New(opts ...Option) Model {
 	m := Model{
 		id:       nextID(),
+		tag:      1, // Zero is reserved for untagged TickMsg values.
 		Interval: time.Second,
 	}
 
