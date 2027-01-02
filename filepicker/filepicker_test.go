@@ -85,6 +85,29 @@ func TestDidSelectFileRequiresPath(t *testing.T) {
 	}
 }
 
+func TestDidSelectDirectoryAfterLoadingEntries(t *testing.T) {
+	m := New()
+	m.CurrentDirectory = newTestDir(t)
+	m.DirAllowed = true
+	m.FileAllowed = false
+	want := filepath.Join(m.CurrentDirectory, "subdir")
+	m = update(t, m, m.Init()())
+
+	enter := tea.KeyPressMsg{Code: tea.KeyEnter}
+	m = update(t, m, enter)
+	if m.CurrentDirectory != want {
+		t.Fatalf("current directory = %q, want %q", m.CurrentDirectory, want)
+	}
+	if ok, path := m.DidSelectFile(enter); !ok || path != want {
+		t.Fatalf("directory selection = %v %q, want true %q", ok, path, want)
+	}
+
+	m = update(t, m, enter)
+	if ok, path := m.DidSelectFile(enter); ok {
+		t.Fatalf("selecting a file in directory-only mode reported %q", path)
+	}
+}
+
 // TestKeysBeforeEntriesLoad asserts that navigation keys pressed while the
 // directory is still being read do not leave the selection out of range once
 // the entries arrive.
