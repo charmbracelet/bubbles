@@ -806,6 +806,70 @@ func TestSizing(t *testing.T) {
 	})
 }
 
+func TestViewMultilineANSIColor(t *testing.T) {
+	t.Parallel()
+
+	const content = "head\n\x1b[31mAB\nCDEFG\x1b[0m!\nok"
+	const rowReset = "head\n\x1b[31mAB\x1b[0m\n\x1b[31mCDEFG\x1b[0m!\nok"
+	sequence := regexp.MustCompile(`\x1b\[[0-9;]*m|(?s:.)`)
+
+	for _, tc := range []struct {
+		name string
+		wrap bool
+		x, y int
+		text string
+	}{
+		{"both rows", false, 0, 1, ">AB  \n>CDEF"},
+		{"scroll down and right", false, 1, 2, ">DEFG\n>k   "},
+		{"wrap", true, 0, 1, ">AB  \n>CDEF"},
+		{"scroll to wrapped line", true, 0, 2, ">CDEF\n>G!  "},
+		{"scroll within wrapped line", true, 0, 3, ">G!  \n>ok  "},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, fixture := range []struct {
+				name, input string
+				colored     bool
+			}{
+				{"plain", ansi.Strip(content), false},
+				{"row resets", rowReset, true},
+				{"multiline color", content, true},
+			} {
+				t.Run(fixture.name, func(t *testing.T) {
+					m := New(WithWidth(5), WithHeight(2))
+					m.SoftWrap = tc.wrap
+					m.LeftGutterFunc = func(GutterContext) string { return ">" }
+					m.SetContent(fixture.input)
+					m.ScrollDown(tc.y)
+					m.ScrollRight(tc.x)
+					if got := m.GetContent(); got != fixture.input {
+						t.Errorf("GetContent() = %q, want %q", got, fixture.input)
+					}
+
+					view := m.View()
+					if got := ansi.Strip(view); got != tc.text {
+						t.Errorf("visible text = %q, want %q", got, tc.text)
+					}
+					red := false
+					for _, token := range sequence.FindAllString(view+"|", -1) {
+						switch token {
+						case "\x1b[31m":
+							red = true
+						case "\x1b[0m", "\x1b[m", "\x1b[39m":
+							red = false
+						case "\n":
+						default:
+							wantRed := fixture.colored && strings.Contains("ABCDEFG", token)
+							if red != wantRed {
+								t.Errorf("%q rendered with red = %t, want %t in %q", token, red, wantRed, view)
+							}
+						}
+					}
+				})
+			}
+		})
+	}
+}
+
 func BenchmarkView(b *testing.B) {
 	b.Run("view-30x15", func(b *testing.B) {
 		vt := New(WithWidth(30), WithHeight(15))
