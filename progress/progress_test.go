@@ -7,6 +7,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/charmbracelet/x/exp/golden"
 )
 
@@ -64,6 +65,43 @@ func TestNaNAnimationRecovery(t *testing.T) {
 		if math.IsNaN(m.percentShown) || math.Abs(m.percentShown-want) >= 0.001 {
 			t.Fatalf("shown percent = %v, want approximately %v", m.percentShown, want)
 		}
+	}
+}
+
+func TestWideFillCharactersFitConfiguredWidth(t *testing.T) {
+	red := lipgloss.Color("#FF0000")
+	green := lipgloss.Color("#00FF00")
+	for _, tt := range []struct {
+		name string
+		opts []Option
+	}{
+		{"solid", nil},
+		{"gradient", []Option{WithColors(red, green)}},
+		{"scaled gradient", []Option{WithColors(red, green), WithScaled(true)}},
+		{"color function", []Option{WithColorFunc(func(_, _ float64) color.Color { return red })}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			m := New(append(tt.opts, WithWidth(9), WithoutPercentage(), WithFillCharacters('界', '語'))...)
+			for _, view := range []struct {
+				percent float64
+				want    string
+			}{
+				{0, "語語語語 "},
+				{0.5, "界界 語語"},
+				{1, "界界界界 "},
+			} {
+				if got := ansi.Strip(m.ViewAs(view.percent)); got != view.want {
+					t.Errorf("ViewAs(%v) = %q, want %q", view.percent, got, view.want)
+				}
+			}
+		})
+	}
+}
+
+func TestWideFillCharactersLeaveSpaceForPercentage(t *testing.T) {
+	m := New(WithWidth(14), WithFillCharacters('界', '語'))
+	if got := ansi.Strip(m.ViewAs(0.5)); got != "界界 語語  50%" {
+		t.Errorf("ViewAs(0.5) = %q, want both fill and percentage to fit", got)
 	}
 }
 
