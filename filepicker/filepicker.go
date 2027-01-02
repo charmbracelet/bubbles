@@ -54,6 +54,7 @@ type errorMsg struct {
 
 type readDirMsg struct {
 	id      int
+	dir     string
 	entries []os.DirEntry
 }
 
@@ -209,7 +210,7 @@ func (m Model) readDir(path string, showHidden bool) tea.Cmd {
 		})
 
 		if showHidden {
-			return readDirMsg{id: m.id, entries: dirEntries}
+			return readDirMsg{id: m.id, dir: path, entries: dirEntries}
 		}
 
 		var sanitizedDirEntries []os.DirEntry
@@ -220,7 +221,7 @@ func (m Model) readDir(path string, showHidden bool) tea.Cmd {
 			}
 			sanitizedDirEntries = append(sanitizedDirEntries, dirEntry)
 		}
-		return readDirMsg{id: m.id, entries: sanitizedDirEntries}
+		return readDirMsg{id: m.id, dir: path, entries: sanitizedDirEntries}
 	}
 }
 
@@ -256,7 +257,7 @@ func (m Model) Init() tea.Cmd {
 func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case readDirMsg:
-		if msg.id != m.id {
+		if msg.id != m.id || msg.dir != m.CurrentDirectory {
 			break
 		}
 		m.files = msg.entries
@@ -327,6 +328,7 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 				m.minIdx = 0
 				m.maxIdx = m.bottomIdx(0)
 			}
+			m.files = nil
 			return m, m.readDir(m.CurrentDirectory, m.ShowHidden)
 		case key.Matches(msg, m.KeyMap.Open):
 			if len(m.files) == 0 {
@@ -368,6 +370,7 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 			m.selected = 0
 			m.minIdx = 0
 			m.maxIdx = m.bottomIdx(0)
+			m.files = nil
 			return m, m.readDir(m.CurrentDirectory, m.ShowHidden)
 		}
 	}
