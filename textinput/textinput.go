@@ -556,7 +556,6 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 		case key.Matches(msg, m.KeyMap.DeleteWordBackward):
 			m.deleteWordBackward()
 		case key.Matches(msg, m.KeyMap.DeleteCharacterBackward):
-			m.Err = nil
 			if len(m.value) > 0 {
 				if m.pos > 0 {
 					// Backspace removes one code point for combining scripts (e.g. Thai)

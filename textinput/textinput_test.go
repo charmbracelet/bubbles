@@ -173,6 +173,35 @@ func ExampleValidateFunc() {
 	}
 }
 
+func TestBackspacePreservesValidationErrorOnEmptyInput(t *testing.T) {
+	m := New()
+	m.Focus()
+	emptyErr := errors.New("value is required")
+	m.Validate = func(value string) error {
+		if value == "" {
+			return emptyErr
+		}
+		return nil
+	}
+	m.SetValue("a")
+
+	backspace := tea.KeyPressMsg{Code: tea.KeyBackspace}
+	m, _ = m.Update(backspace)
+	if m.Value() != "" || !errors.Is(m.Err, emptyErr) {
+		t.Fatalf("after deleting the last character: value = %q, error = %v", m.Value(), m.Err)
+	}
+
+	m, _ = m.Update(backspace)
+	if m.Value() != "" || !errors.Is(m.Err, emptyErr) {
+		t.Fatalf("after backspace on empty input: value = %q, error = %v", m.Value(), m.Err)
+	}
+
+	m, _ = m.Update(keyPress('b'))
+	if m.Value() != "b" || m.Err != nil {
+		t.Fatalf("after entering a valid value: value = %q, error = %v", m.Value(), m.Err)
+	}
+}
+
 func TestShiftBackspaceDeletesCharacterBackward(t *testing.T) {
 	ti := New()
 	ti.Focus()
