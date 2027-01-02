@@ -46,7 +46,7 @@ func (t *Node) Indicator() string {
 
 // IsSelected returns whether this item is selected.
 func (t *Node) IsSelected() bool {
-	return t.yOffset == t.opts.treeYOffset
+	return !t.Hidden() && t.yOffset == t.opts.treeYOffset
 }
 
 // Size returns the number of nodes in the tree.
@@ -57,6 +57,9 @@ func (t *Node) Size() int {
 
 // Height returns the number of rendered lines of the node.
 func (t *Node) Height() int {
+	if t.Hidden() {
+		return 0
+	}
 	return lipgloss.Height(t.String())
 }
 
@@ -107,7 +110,7 @@ func (t *Node) String() string {
 
 func (t *Node) getStyle() lipgloss.Style {
 	s := t.opts.styles
-	if t.yOffset == t.opts.treeYOffset && s.selectedNodeFunc != nil {
+	if t.IsSelected() && s.selectedNodeFunc != nil {
 		return s.selectedNodeFunc(Nodes{t}, 0)
 	} else if t.yOffset == 0 && s.rootNodeFunc != nil {
 		return s.rootNodeFunc(Nodes{t}, 0)
@@ -122,7 +125,7 @@ func (t *Node) getStyle() lipgloss.Style {
 
 func (t *Node) getEnumeratorStyle() lipgloss.Style {
 	s := t.opts.styles
-	if t.yOffset == t.opts.treeYOffset && s.selectedEnumeratorFunc != nil {
+	if t.IsSelected() && s.selectedEnumeratorFunc != nil {
 		return s.selectedEnumeratorFunc(Nodes{t}, 0)
 	} else if s.enumeratorFunc != nil {
 		return s.enumeratorFunc(Nodes{t}, 0)
@@ -180,13 +183,19 @@ func (t *Node) ChildNodes() []*Node {
 	return res
 }
 
-// AllNodes returns all descendant nodes as a flat list.
+// AllNodes returns all visible descendant nodes as a flat list.
 func (t *Node) AllNodes() []*Node {
+	if t.Hidden() {
+		return []*Node{}
+	}
 	res := make([]*Node, 0)
 	res = append(res, t)
 	children := t.tree.Children()
 	for i := 0; i < children.Length(); i++ {
 		child := children.At(i)
+		if child.Hidden() {
+			continue
+		}
 		res = append(res, child.(*Node).AllNodes()...)
 	}
 	return res
@@ -205,8 +214,11 @@ func (t *Node) SetHidden(hidden bool) {
 // Nodes are a list of tree nodes.
 type Nodes []*Node
 
-// At returns the node at the index.
+// At returns the node at the index, or nil if out of range.
 func (t Nodes) At(index int) *Node {
+	if index < 0 || index >= len(t) {
+		return nil
+	}
 	return t[index]
 }
 

@@ -463,14 +463,23 @@ func (m *Model) setRootStyles() {
 	if m.root != nil {
 		m.root.EnumeratorStyleFunc(func(children Nodes, i int) lipgloss.Style {
 			child := children.At(i)
+			if child == nil || child.Hidden() {
+				return lipgloss.NewStyle()
+			}
 			return child.getEnumeratorStyle()
 		})
 		m.root.IndenterStyleFunc(func(children Nodes, i int) lipgloss.Style {
 			child := children.At(i)
+			if child == nil || child.Hidden() {
+				return lipgloss.NewStyle()
+			}
 			return child.getIndenterStyle()
 		})
 		m.root.ItemStyleFunc(func(children Nodes, i int) lipgloss.Style {
 			child := children.At(i)
+			if child == nil || child.Hidden() {
+				return lipgloss.NewStyle()
+			}
 			return child.getStyle()
 		})
 	}
@@ -576,8 +585,12 @@ func (m Model) cursorView() string {
 	if m.cursorCharacter == "" {
 		return ""
 	}
-	cursor := strings.Split(strings.Repeat(" ", m.root.Height()), "")
-	if node := findNode(m.root, m.yOffset); node != nil {
+	height := m.root.Height()
+	if height <= 0 {
+		return ""
+	}
+	cursor := strings.Split(strings.Repeat(" ", height), "")
+	if node := findNode(m.root, m.yOffset); node != nil && node.lineOffset >= 0 && node.lineOffset < len(cursor) {
 		cursor[node.lineOffset] = m.cursorCharacter
 	}
 	return m.styles.CursorStyle.Render(lipgloss.JoinVertical(lipgloss.Left, cursor...))
@@ -593,7 +606,7 @@ func (m *Model) Root() *Node {
 	return m.root
 }
 
-// AllNodes returns all nodes in the tree as a flat list.
+// AllNodes returns all visible nodes in the tree as a flat list.
 func (m *Model) AllNodes() []*Node {
 	if m.root == nil {
 		return []*Node{}
@@ -609,17 +622,23 @@ func (m *Model) setYOffsets() {
 // as well as its lineOffset based on how many rendered lines are "above" it.
 // lineOffset accounts for nodes that span multiple lines.
 func setYOffsets(t *Node) {
+	if t == nil || t.Hidden() {
+		return
+	}
 	children := t.tree.Children()
 	above := 0
 	linesAbove := 0
 	for i := 0; i < children.Length(); i++ {
 		child := children.At(i)
 		if child, ok := child.(*Node); ok {
-			child.yOffset = t.yOffset + above + i + 1
-			child.lineOffset = t.lineOffset + linesAbove + i + 1
+			if child.Hidden() {
+				continue
+			}
+			child.yOffset = t.yOffset + above + 1
+			child.lineOffset = t.lineOffset + linesAbove + 1
 			setYOffsets(child)
-			above += child.Size() - 1
-			linesAbove += child.Height() - 1
+			above += child.Size()
+			linesAbove += child.Height()
 		}
 	}
 }
@@ -712,12 +731,12 @@ func (m *Model) getItemOpts() *itemOptions {
 }
 
 func (m *Model) rootStyle() lipgloss.Style {
-	if m.styles.rootNodeFunc == nil {
+	if m.styles.rootNodeFunc == nil || m.root.Hidden() {
 		return lipgloss.NewStyle()
 	}
 
 	nodes := Nodes{m.root}
-	if m.root.yOffset == m.yOffset && m.styles.selectedNodeFunc != nil {
+	if m.root.IsSelected() && m.styles.selectedNodeFunc != nil {
 		return m.styles.rootNodeFunc(nodes, 0).Inherit(
 			m.styles.selectedNodeFunc(Nodes{m.root}, 0))
 	}
@@ -728,6 +747,9 @@ func (m *Model) rootStyle() lipgloss.Style {
 // findNode starts a DFS search for the node with the given yOffset
 // starting from the given item.
 func findNode(t *Node, yOffset int) *Node {
+	if t == nil || t.Hidden() {
+		return nil
+	}
 	if t.yOffset == yOffset {
 		return t
 	}
