@@ -1053,3 +1053,20 @@ func TestRenderRowDoesNotDiscardExtraData(t *testing.T) {
 		t.Fatal("rendering discarded extra cell data")
 	}
 }
+
+func BenchmarkUpdateViewport(b *testing.B) {
+	for _, n := range []int{1_000, 100_000} {
+		b.Run(fmt.Sprintf("%d_rows", n), func(b *testing.B) {
+			rows := make([]Row, n)
+			for i := range rows {
+				rows[i] = Row{"one", "two", "three"}
+			}
+			m := New(WithColumns(testCols), WithRows(rows), WithHeight(21))
+			m.SetCursor(n / 2)
+			b.ReportAllocs()
+			for b.Loop() {
+				m.UpdateViewport()
+			}
+		})
+	}
+}
