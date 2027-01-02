@@ -648,7 +648,6 @@ func (m Model) View() string {
 	styles := m.activeStyle()
 
 	styleText := styles.Text.Inline(true).Render
-	m.virtualCursor.TextStyle = styles.Text
 
 	value := m.value[m.offset:m.offsetRight]
 	pos := max(0, m.pos-m.offset)
@@ -667,6 +666,7 @@ func (m Model) View() string {
 	var completion string
 	if pos < len(value) { //nolint:nestif
 		char := m.echoTransform(string(value[pos]))
+		m.virtualCursor.TextStyle = styles.Text
 		m.virtualCursor.SetChar(char)
 		v += m.virtualCursor.View()                            // cursor and text under it
 		v += styleText(m.echoTransform(string(value[pos+1:]))) // text after cursor
@@ -692,12 +692,10 @@ func (m Model) View() string {
 		v += completion
 	}
 
-	// If a max width and background color were set fill the empty spaces with
-	// the background color. The suggested completion, when rendered, already
-	// consumes some of the width, so it is subtracted from the padding.
+	// Count the cursor and any visible completion toward the field width.
 	if m.Width() > 0 && valWidth <= m.Width() {
 		padding := max(0, m.Width()+1-valWidth-cursorExtra-ansi.StringWidth(completion))
-		v += styleText(strings.Repeat(" ", padding))
+		v += strings.Repeat(" ", padding)
 	}
 
 	return m.promptView() + v
@@ -741,7 +739,7 @@ func (m Model) placeholderView() string {
 		}
 		// append placeholder[len] - cursor, append padding
 		v += render(string(p[1:minWidth]))
-		v += render(strings.Repeat(" ", availWidth))
+		v += strings.Repeat(" ", availWidth)
 	} else {
 		// if there is no width, the placeholder can be any length
 		v += render(string(p[1:]))

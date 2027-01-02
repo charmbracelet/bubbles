@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -254,6 +255,36 @@ func TestPasteErrMsgUnwrap(t *testing.T) {
 	if !errors.As(m.Err, &target) || target != underlyingErr {
 		t.Errorf("expected errors.As(m.Err, &target) to match underlying error")
 	}
+}
+
+func TestViewLeavesPaddingUnstyled(t *testing.T) {
+	m := New()
+	m.Prompt = ""
+	m.SetWidth(4)
+	style := lipgloss.NewStyle().Background(lipgloss.Color("#AFAFAF"))
+	styles := m.Styles()
+	styles.Blurred.Text = style
+	styles.Blurred.Placeholder = style
+	m.SetStyles(styles)
+
+	check := func() {
+		t.Helper()
+		got := m.View()
+		if !strings.Contains(got, style.Render("a")) {
+			t.Errorf("expected styled content in %q", got)
+		}
+		// The field is four cells wide plus one cursor cell.
+		if ansi.Strip(got) != "a    " || !strings.HasSuffix(got, "    ") {
+			t.Errorf("expected four unstyled spaces after the content, got %q", got)
+		}
+	}
+
+	m.Placeholder = "a"
+	check()
+	m.SetValue("a")
+	check()
+	m.CursorStart()
+	check()
 }
 
 func Test_ViewRespectsWidthWithSuggestions(t *testing.T) {
