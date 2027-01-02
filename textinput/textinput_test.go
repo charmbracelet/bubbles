@@ -381,3 +381,34 @@ func TestSetValueDoesNotCompleteUnmatchedInput(t *testing.T) {
 		t.Fatalf("unmatched value = %q, want other", got)
 	}
 }
+
+func TestSetWidthRefreshesVisibleText(t *testing.T) {
+	m := New()
+	m.Prompt = ""
+	m.SetValue("abcdefghij")
+	m.SetCursor(2)
+
+	check := func(width int, want string) {
+		t.Helper()
+		m.SetWidth(width)
+		if got := ansi.Strip(m.View()); got != want {
+			t.Errorf("SetWidth(%d): got %q, want %q", width, got, want)
+		}
+	}
+	// A resize can leave the cursor inside the old window.
+	check(4, "abcde")
+	check(6, "abcdefg")
+	m.SetCursor(6)
+	check(3, "defg")
+	if m.Position() != 6 || m.Value() != "abcdefghij" {
+		t.Fatalf("resize changed the input: %q at %d", m.Value(), m.Position())
+	}
+	m.CursorEnd()
+	check(3, "hij ")
+	check(0, "abcdefghij ")
+
+	m.SetValue("あいうえ")
+	m.CursorEnd()
+	check(4, "うえ ")
+	check(8, "あいうえ ")
+}
