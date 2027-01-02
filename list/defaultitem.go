@@ -73,9 +73,7 @@ type DefaultItem interface {
 // DefaultDelegate is a standard delegate designed to work in lists. It's
 // styled by DefaultItemStyles, which can be customized as you like.
 //
-// The description line can be hidden by setting Description to false, which
-// renders the list as single-line-items. The spacing between items can be set
-// with the SetSpacing method.
+// Set ShowDescription to false to render only titles. Use SetSpacing to separate items.
 //
 // Setting UpdateFunc is optional. If it's set it will be called when the
 // ItemDelegate called, which is called when the list's Update function is
@@ -90,6 +88,7 @@ type DefaultDelegate struct {
 	ShortHelpFunc   func() []key.Binding
 	FullHelpFunc    func() [][]key.Binding
 	height          int
+	explicitHeight  bool
 	spacing         int
 }
 
@@ -107,19 +106,70 @@ func NewDefaultDelegate() DefaultDelegate {
 	}
 }
 
-// SetHeight sets delegate's preferred height.
+// SetHeight sets the preferred item height when descriptions are shown.
 func (d *DefaultDelegate) SetHeight(i int) {
 	d.height = i
+	d.explicitHeight = true
 }
 
-// Height returns the delegate's preferred height.
-// This has effect only if ShowDescription is true,
-// otherwise height is always 1.
+// Height returns the preferred item height.
 func (d DefaultDelegate) Height() int {
-	if d.ShowDescription {
+	if d.ShowDescription && d.explicitHeight {
 		return d.height
 	}
-	return 1
+	return d.heightForStyles(true, max(1, d.height-1))
+}
+
+func (d DefaultDelegate) heightForItems(items []Item, includeDimmed bool) int {
+	maxDescriptionRows := max(1, d.height-1)
+	height := d.heightForStyles(includeDimmed, maxDescriptionRows)
+	if !d.explicitHeight || !d.ShowDescription || maxDescriptionRows == 1 || height <= d.height {
+		return height
+	}
+
+	descriptionRows := 1
+	for _, item := range items {
+		if described, ok := item.(DefaultItem); ok {
+			descriptionRows = max(descriptionRows, strings.Count(described.Description(), "\n")+1)
+			if descriptionRows >= maxDescriptionRows {
+				return height
+			}
+		}
+	}
+	return d.heightForStyles(includeDimmed, descriptionRows)
+}
+
+func (d DefaultDelegate) heightForStyles(includeDimmed bool, descriptionRows int) int {
+	styles := d.Styles
+	itemHeight := func(title, description lipgloss.Style) int {
+		rows := styledRows(title, 1)
+		if !d.ShowDescription {
+			return rows
+		}
+		return max(d.height, rows+styledRows(description, descriptionRows))
+	}
+	rows := max(
+		itemHeight(styles.NormalTitle, styles.NormalDesc),
+		itemHeight(styles.SelectedTitle, styles.SelectedDesc),
+	)
+	if includeDimmed {
+		rows = max(rows, itemHeight(styles.DimmedTitle, styles.DimmedDesc))
+	}
+	return rows
+}
+
+func styledRows(style lipgloss.Style, rows int) int {
+	border := style.GetVerticalBorderSize()
+	minimum := style.GetHeight() - border
+	if style.GetInline() {
+		rows = max(1, minimum)
+	} else {
+		rows = max(rows+style.GetVerticalPadding(), minimum) + border + style.GetVerticalMargins()
+	}
+	if limit := style.GetMaxHeight(); limit > 0 {
+		rows = min(rows, limit)
+	}
+	return rows
 }
 
 // SetSpacing sets the delegate's spacing.
