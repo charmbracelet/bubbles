@@ -54,6 +54,7 @@ type errorMsg struct {
 
 type readDirMsg struct {
 	id      int
+	path    string
 	entries []os.DirEntry
 }
 
@@ -209,7 +210,7 @@ func (m Model) readDir(path string, showHidden bool) tea.Cmd {
 		})
 
 		if showHidden {
-			return readDirMsg{id: m.id, entries: dirEntries}
+			return readDirMsg{id: m.id, path: path, entries: dirEntries}
 		}
 
 		var sanitizedDirEntries []os.DirEntry
@@ -220,7 +221,7 @@ func (m Model) readDir(path string, showHidden bool) tea.Cmd {
 			}
 			sanitizedDirEntries = append(sanitizedDirEntries, dirEntry)
 		}
-		return readDirMsg{id: m.id, entries: sanitizedDirEntries}
+		return readDirMsg{id: m.id, path: path, entries: sanitizedDirEntries}
 	}
 }
 
@@ -259,6 +260,7 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 		if msg.id != m.id {
 			break
 		}
+		m.CurrentDirectory = msg.path
 		m.files = msg.entries
 		m.maxIdx = max(m.maxIdx, m.bottomIdx(m.minIdx))
 	case tea.WindowSizeMsg:
@@ -319,7 +321,9 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 				m.maxIdx = m.minIdx + m.Height()
 			}
 		case key.Matches(msg, m.KeyMap.Back):
-			m.CurrentDirectory = filepath.Dir(m.CurrentDirectory)
+			// Only move once the parent has actually been read, so a failed
+			// read cannot leave the directory and its listing out of sync.
+			dir := filepath.Dir(m.CurrentDirectory)
 			if m.selectedStack.Length() > 0 {
 				m.selected, m.minIdx, m.maxIdx = m.popView()
 			} else {
@@ -327,7 +331,7 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 				m.minIdx = 0
 				m.maxIdx = m.bottomIdx(0)
 			}
-			return m, m.readDir(m.CurrentDirectory, m.ShowHidden)
+			return m, m.readDir(dir, m.ShowHidden)
 		case key.Matches(msg, m.KeyMap.Open):
 			if len(m.files) == 0 {
 				break
@@ -363,12 +367,13 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 				break
 			}
 
-			m.CurrentDirectory = filepath.Join(m.CurrentDirectory, f.Name())
+			// Enter the directory only after it has been read successfully.
+			dir := filepath.Join(m.CurrentDirectory, f.Name())
 			m.pushView(m.selected, m.minIdx, m.maxIdx)
 			m.selected = 0
 			m.minIdx = 0
 			m.maxIdx = m.bottomIdx(0)
-			return m, m.readDir(m.CurrentDirectory, m.ShowHidden)
+			return m, m.readDir(dir, m.ShowHidden)
 		}
 	}
 	return m, nil
