@@ -144,3 +144,28 @@ func TestLoadedPickerDoesNotNavigatePastLastEntry(t *testing.T) {
 		}
 	}
 }
+
+func TestViewShowsScrolledEntries(t *testing.T) {
+	m := New()
+	m.SetHeight(2)
+	m.CurrentDirectory = t.TempDir()
+	for _, name := range []string{"alpha", "bravo", "charlie", "delta"} {
+		if err := os.WriteFile(filepath.Join(m.CurrentDirectory, name), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	m = update(t, m, m.Init()())
+	down := tea.KeyPressMsg{Code: tea.KeyDown}
+	m = update(t, m, down)
+	m = update(t, m, down)
+
+	view := m.View()
+	rows := strings.Split(strings.TrimSuffix(view, "\n"), "\n")
+	if len(rows) != 2 || !strings.Contains(rows[0], "bravo") || !strings.Contains(rows[1], "charlie") {
+		t.Fatalf("expected bravo and charlie in the scrolled view, got %q", view)
+	}
+	if strings.Contains(rows[0], m.Cursor) || !strings.Contains(rows[1], m.Cursor) {
+		t.Fatalf("expected charlie to be selected, got %q", view)
+	}
+}
