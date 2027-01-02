@@ -146,14 +146,10 @@ func New(t *Node, width, height int) Model {
 		scrollOff:       5,
 
 		showHelp: true,
-		root:     t,
 		viewport: vp,
 	}
 
-	if m.root == nil {
-		m.root = NewNode()
-	}
-
+	m.setRoot(t)
 	m.SetStyles(DefaultDarkStyles())
 	m.SetSize(width, height)
 	if m.root != nil {
@@ -240,12 +236,8 @@ func (m *Model) SetCursorCharacter(character string) {
 
 // SetNodes sets the tree to the given root node.
 func (m *Model) SetNodes(t *Node) {
-	if t == nil {
-		t = NewNode()
-	}
-	m.root = t
+	m.setRoot(t)
 	if m.root != nil {
-		m.root.value = t.GivenValue()
 		if m.enumerator != nil {
 			m.root.Enumerator(*m.enumerator)
 		}
@@ -257,6 +249,16 @@ func (m *Model) SetNodes(t *Node) {
 	m.updateStyles()
 	m.setRootStyles()
 	m.updateViewport(0)
+}
+
+func (m *Model) setRoot(root *Node) {
+	if root == nil {
+		root = NewNode()
+	}
+	// A subtree can carry offsets from its previous position in a tree.
+	root.yOffset = 0
+	root.lineOffset = 0
+	m.root = root
 }
 
 // SetAdditionalFullHelpKeys sets additional key mappings for the full help view.
