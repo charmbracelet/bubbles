@@ -144,3 +144,32 @@ func TestLoadedPickerDoesNotNavigatePastLastEntry(t *testing.T) {
 		}
 	}
 }
+
+func TestSelectBindingWithoutOpen(t *testing.T) {
+	root := newTestDir(t)
+	subdir := filepath.Join(root, "subdir")
+	selectKey := tea.KeyPressMsg{Code: 's', Text: "s"}
+
+	m := New()
+	m.CurrentDirectory = root
+	m.DirAllowed = true
+	m.KeyMap.Select.SetKeys("s")
+	m = update(t, m, m.Init()())
+
+	m, cmd := m.Update(selectKey)
+	if ok, path := m.DidSelectFile(selectKey); !ok || path != subdir {
+		t.Fatalf("directory selection = %v %q, want %q", ok, path, subdir)
+	}
+	if cmd != nil || m.CurrentDirectory != root {
+		t.Fatal("selecting a directory should not open it")
+	}
+
+	m = update(t, m, tea.KeyPressMsg{Code: tea.KeyRight})
+	if m.CurrentDirectory != subdir {
+		t.Fatalf("open moved to %q, want %q", m.CurrentDirectory, subdir)
+	}
+	m = update(t, m, selectKey)
+	if ok, path := m.DidSelectFile(selectKey); !ok || path != filepath.Join(subdir, "file.go") {
+		t.Fatalf("file selection = %v %q, want file.go in %q", ok, path, subdir)
+	}
+}

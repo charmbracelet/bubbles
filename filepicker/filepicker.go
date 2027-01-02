@@ -328,7 +328,7 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 				m.maxIdx = m.bottomIdx(0)
 			}
 			return m, m.readDir(m.CurrentDirectory, m.ShowHidden)
-		case key.Matches(msg, m.KeyMap.Open):
+		case key.Matches(msg, m.KeyMap.Open, m.KeyMap.Select):
 			if len(m.files) == 0 {
 				break
 			}
@@ -359,7 +359,7 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 				}
 			}
 
-			if !isDir {
+			if !isDir || !key.Matches(msg, m.KeyMap.Open) {
 				break
 			}
 
